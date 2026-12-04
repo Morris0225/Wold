@@ -172,17 +172,18 @@
 }
 
 html {
+  background-color: var(--bg);
   touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   overscroll-behavior-y: none;
+  transition: background-color 0.25s ease;
 }
 
 body {
   font-family: var(--font-sans);
   background-color: var(--bg);
   background-image: var(--bg-accent);
-  background-attachment: fixed;
   color: var(--text);
   min-height: 100dvh;
   display: flex;

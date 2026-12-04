@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#121821">
   <title>單字複習卡</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="./styles.css?v=20261205">
   <script>
     (function () {
       const saved = localStorage.getItem('wordcard-theme');
@@ -175,6 +175,49 @@
 
 <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
+<script>
+  (function () {
+    const THEME_META_COLORS = { color: '#121821', light: '#eef1f5', dark: '#141416' };
+    const THEME_LABELS = { color: '預設', light: '亮模式', dark: '暗模式' };
+    let toastTimer = null;
+
+    window.showToast = function (msg) {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      container.innerHTML = '';
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      container.appendChild(el);
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.remove(), 1800);
+    };
+
+    function syncThemeUI() {
+      const current = document.documentElement.getAttribute('data-theme') || 'color';
+      document.querySelectorAll('.theme-opt').forEach(btn => {
+        const isActive = btn.dataset.themeValue === current;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', String(isActive));
+      });
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', THEME_META_COLORS[current] || '#121821');
+    }
+
+    document.querySelectorAll('.theme-opt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.themeValue;
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('wordcard-theme', next); } catch {}
+        syncThemeUI();
+        window.showToast(`已切換為「${THEME_LABELS[next] || next}」`);
+      });
+    });
+
+    syncThemeUI();
+  })();
+</script>
+
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
   import { getFirestore, collection, getDocs, updateDoc, doc, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -197,46 +240,7 @@
   document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
   document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
 
-  // 3-way Theme handling (color / light / dark)
-  const THEME_META_COLORS = { color: '#121821', light: '#eef1f5', dark: '#141416' };
-  const THEME_LABELS = { color: '預設', light: '亮模式', dark: '暗模式' };
-
-  function syncThemeUI() {
-    const current = document.documentElement.getAttribute('data-theme') || 'color';
-    document.querySelectorAll('.theme-opt').forEach(btn => {
-      const isActive = btn.dataset.themeValue === current;
-      btn.classList.toggle('active', isActive);
-      btn.setAttribute('aria-pressed', String(isActive));
-    });
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', THEME_META_COLORS[current] || '#e6ebff');
-  }
-
-  document.querySelectorAll('.theme-opt').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const next = btn.dataset.themeValue;
-      document.documentElement.setAttribute('data-theme', next);
-      localStorage.setItem('wordcard-theme', next);
-      syncThemeUI();
-      showToast(`已切換為「${THEME_LABELS[next]}」`);
-    });
-  });
-  syncThemeUI();
-
-  // Toast helper
-  let toastTimer = null;
-  function showToast(msg) {
-    const container = document.getElementById('toastContainer');
-    container.innerHTML = '';
-    const el = document.createElement('div');
-    el.className = 'toast';
-    el.textContent = msg;
-    container.appendChild(el);
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      el.remove();
-    }, 1800);
-  }
+  const showToast = window.showToast;
 
   function escapeHtml(str) {
     return String(str ?? '')
