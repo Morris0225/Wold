@@ -110,6 +110,7 @@
 
             <div class="face-center">
               <div class="word-text loading-pulse" id="cardWord">載入中...</div>
+              <div class="phonetic-text hidden" id="cardPhonetic"></div>
               <div class="both-trans hidden" id="bothTrans"></div>
             </div>
 
@@ -380,9 +381,13 @@
     const unfamBtn = document.getElementById('unfamiliarBtn');
     const unfamBtnText = document.getElementById('unfamiliarBtnText');
     const bothTransEl = document.getElementById('bothTrans');
+    const phoneticEl = document.getElementById('cardPhonetic');
     const hintEl = document.getElementById('cardHint');
     const progressFill = document.getElementById('progressFill');
-    const canSpeak = 'speechSynthesis' in window;
+
+    if (!keepFlipState) {
+      stopAudio();
+    }
 
     if (currentWords.length === 0) {
       document.getElementById('cardWord').textContent = "尚無單字";
@@ -391,6 +396,8 @@
       document.getElementById('cardCat').textContent = "空清單";
       unfamTag.classList.add('hidden');
       bothTransEl.classList.add('hidden');
+      phoneticEl.classList.add('hidden');
+      phoneticEl.textContent = "";
       hintEl.textContent = "可前往管理後台新增單字";
       hintEl.classList.remove('hidden');
       document.getElementById('progressText').textContent = "0 / 0";
@@ -410,8 +417,8 @@
     progressFill.style.width = `${((currentIndex + 1) / currentWords.length) * 100}%`;
 
     unfamBtn.classList.remove('hidden');
-    speakBtnFront.classList.toggle('hidden', !canSpeak);
-    speakBtnBack.classList.toggle('hidden', !canSpeak);
+    speakBtnFront.classList.remove('hidden');
+    speakBtnBack.classList.remove('hidden');
 
     if (current.isUnfamiliar) {
       unfamTag.classList.remove('hidden');
@@ -434,6 +441,11 @@
       hintEl.classList.remove('hidden');
     }
 
+    // Silently prefetch US human audio & IPA phonetic (no auto-play)
+    phoneticEl.textContent = "";
+    phoneticEl.classList.add('hidden');
+    prefetchPronunciation(current.word);
+
     playSlideAnimation(direction);
   }
 
@@ -455,22 +467,239 @@
     renderCard({ resetFlipInstant: true, direction: 'prev' });
   }
 
-  function speakCurrentWord(e) {
-    e.stopPropagation();
-    if (!('speechSynthesis' in window) || currentWords.length === 0) return;
-    const text = currentWords[currentIndex].word;
-    if (!text) return;
+  /* =========================================
+     AMERICAN ENGLISH PRONUNCIATION ENGINE
+     (Real US Dictionary Audio + Curated en-US TTS Fallback)
+     ========================================= */
+  const pronunciationCache = new Map();
+  const audioPlayer = new Audio();
+  audioPlayer.preload = 'auto';
+
+  const NOVELTY_VOICES = /albert|bad news|bahh|bells|boing|bubbles|cellos|eddy|flo|fred|good news|grandma|grandpa|jester|junior|kathy|organ|ralph|reed|rocko|sandy|shelley|superstar|trinoids|whisper|wobble|zarvox/i;
+  const PREFERRED_US_VOICES = [
+    'samantha (enhanced)',
+    'ava (premium)',
+    'ava (enhanced)',
+    'allison (enhanced)',
+    'nicky',
+    'google us english',
+    'microsoft aria',
+    'microsoft jenny',
+    'microsoft guy',
+    'samantha',
+    'ava',
+    'allison',
+    'aaron',
+    'alex',
+    'microsoft zira',
+    'microsoft david'
+  ];
+
+  let cachedUsVoice = null;
+
+  function loadBestUsVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices || voices.length === 0) return null;
+
+    const usVoices = voices.filter(v => {
+      const lang = (v.lang || '').replace('_', '-').toLowerCase();
+      return lang === 'en-us' && !NOVELTY_VOICES.test(v.name || '');
+    });
+
+    if (usVoices.length === 0) return null;
+
+    const scoreVoice = (v) => {
+      const name = (v.name || '').toLowerCase();
+      let score = 0;
+      for (let i = 0; i < PREFERRED_US_VOICES.length; i++) {
+        if (name.includes(PREFERRED_US_VOICES[i])) {
+          score += (PREFERRED_US_VOICES.length - i) * 10;
+          break;
+        }
+      }
+      if (name.includes('premium') || name.includes('enhanced') || name.includes('natural')) score += 50;
+      if (v.localService) score += 3;
+      return score;
+    };
+
+    usVoices.sort((a, b) => scoreVoice(b) - scoreVoice(a));
+    cachedUsVoice = usVoices[0];
+    return cachedUsVoice;
+  }
+
+  if ('speechSynthesis' in window) {
+    loadBestUsVoice();
+    window.speechSynthesis.addEventListener('voiceschanged', loadBestUsVoice);
+  }
+
+  function cleanSpokenText(raw) {
+    return String(raw || '')
+      .replace(/\s*[\(\[（【][^\)\]）】]*[\)\]）】]\s*/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function normalizeLookupWord(raw) {
+    const cleaned = cleanSpokenText(raw).toLowerCase();
+    return /^[a-z][a-z'-]*$/.test(cleaned) ? cleaned : '';
+  }
+
+  function setSpeakingUI(isSpeaking) {
+    speakBtnFront.classList.toggle('speaking', isSpeaking);
+    speakBtnBack.classList.toggle('speaking', isSpeaking);
+  }
+
+  function stopAudio() {
+    audioPlayer.onended = null;
+    audioPlayer.onerror = null;
+    audioPlayer.pause();
+    audioPlayer.currentTime = 0;
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingUI(false);
+  }
+
+  function applyPhoneticIfCurrent(rawWord, phonetic) {
+    if (!phonetic || currentWords.length === 0) return;
+    if (currentWords[currentIndex]?.word !== rawWord) return;
+    const phoneticEl = document.getElementById('cardPhonetic');
+    phoneticEl.textContent = phonetic;
+    phoneticEl.classList.remove('hidden');
+  }
+
+  function prefetchPronunciation(rawWord) {
+    const lookup = normalizeLookupWord(rawWord);
+    if (!lookup) return null;
+
+    if (pronunciationCache.has(lookup)) {
+      const existing = pronunciationCache.get(lookup);
+      if (existing.phonetic) applyPhoneticIfCurrent(rawWord, existing.phonetic);
+      return existing.promise || Promise.resolve(existing);
+    }
+
+    const entry = { audioUrl: null, phonetic: null, done: false, promise: null };
+    const req = fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(lookup)}`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (Array.isArray(data)) {
+          let usAudio = null;
+          let neutralAudio = null;
+          let usPhonetic = null;
+          let fallbackPhonetic = null;
+
+          for (const item of data) {
+            if (!fallbackPhonetic && item.phonetic) fallbackPhonetic = item.phonetic;
+            if (!Array.isArray(item.phonetics)) continue;
+            for (const p of item.phonetics) {
+              if (!fallbackPhonetic && p.text) fallbackPhonetic = p.text;
+              const rawAudio = (p.audio || '').trim();
+              if (!rawAudio) continue;
+              const normalizedUrl = rawAudio.startsWith('//') ? `https:${rawAudio}` : rawAudio;
+              if (/[-_]us\.mp3/i.test(normalizedUrl)) {
+                if (!usAudio) usAudio = normalizedUrl;
+                if (!usPhonetic && p.text) usPhonetic = p.text;
+              } else if (!/[-_](uk|au|ca)\.mp3/i.test(normalizedUrl)) {
+                if (!neutralAudio) neutralAudio = normalizedUrl;
+              }
+            }
+          }
+
+          entry.audioUrl = usAudio || neutralAudio || null;
+          entry.phonetic = usPhonetic || fallbackPhonetic || null;
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        entry.done = true;
+        if (entry.phonetic) applyPhoneticIfCurrent(rawWord, entry.phonetic);
+      });
+
+    entry.promise = req.then(() => entry);
+    pronunciationCache.set(lookup, entry);
+    return entry.promise;
+  }
+
+  function speakWithUsTTS(text) {
+    if (!('speechSynthesis' in window) || !text) {
+      setSpeakingUI(false);
+      showToast('此裝置不支援語音朗讀');
+      return;
+    }
 
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
+    const voice = cachedUsVoice || loadBestUsVoice();
+    if (voice) {
+      utter.voice = voice;
+    }
     utter.lang = 'en-US';
-    utter.rate = 0.95;
+    utter.rate = 0.92;
+    utter.pitch = 1.0;
 
-    const btns = [speakBtnFront, speakBtnBack];
-    btns.forEach(b => b.classList.add('speaking'));
-    utter.onend = () => btns.forEach(b => b.classList.remove('speaking'));
-    utter.onerror = () => btns.forEach(b => b.classList.remove('speaking'));
+    setSpeakingUI(true);
+    utter.onend = () => setSpeakingUI(false);
+    utter.onerror = () => setSpeakingUI(false);
     window.speechSynthesis.speak(utter);
+  }
+
+  function playAudioUrl(url, fallbackText) {
+    audioPlayer.onended = () => setSpeakingUI(false);
+    audioPlayer.onerror = () => speakWithUsTTS(fallbackText);
+    audioPlayer.src = url;
+    setSpeakingUI(true);
+
+    const playPromise = audioPlayer.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        speakWithUsTTS(fallbackText);
+      });
+    }
+  }
+
+  async function speakCurrentWord(e) {
+    e.stopPropagation();
+    if (currentWords.length === 0) return;
+
+    const rawWord = currentWords[currentIndex].word;
+    const spokenText = cleanSpokenText(rawWord) || rawWord;
+    if (!spokenText) return;
+
+    stopAudio();
+
+    const lookup = normalizeLookupWord(rawWord);
+    if (!lookup) {
+      speakWithUsTTS(spokenText);
+      return;
+    }
+
+    const cached = pronunciationCache.get(lookup);
+    // Synchronous playback when US MP3 is already prefetched (best for iOS Safari)
+    if (cached && cached.done) {
+      if (cached.audioUrl) {
+        playAudioUrl(cached.audioUrl, spokenText);
+      } else {
+        speakWithUsTTS(spokenText);
+      }
+      return;
+    }
+
+    // If still fetching, wait briefly (max 700ms) for US MP3, otherwise fallback to US TTS
+    setSpeakingUI(true);
+    try {
+      const result = await Promise.race([
+        prefetchPronunciation(rawWord),
+        new Promise(resolve => setTimeout(() => resolve(null), 700))
+      ]);
+      if (result && result.audioUrl) {
+        playAudioUrl(result.audioUrl, spokenText);
+      } else {
+        speakWithUsTTS(spokenText);
+      }
+    } catch {
+      speakWithUsTTS(spokenText);
+    }
   }
 
   // Event listeners
