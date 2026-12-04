@@ -2,347 +2,1190 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>⚙️ 單字管理後台</title>
-  <style>
-    :root { --primary: #4f46e5; --bg: #f3f4f6; --card-bg: #ffffff; --text: #1f2937; }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
-    body { background-color: var(--bg); color: var(--text); padding: 15px; display: flex; justify-content: center; }
-    .container { width: 100%; max-width: 600px; }
-    
-    .nav-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    .nav-btn { background: #4f46e5; color: white; padding: 8px 14px; text-decoration: none; border-radius: 8px; font-size: 0.9rem; font-weight: 600; }
-    
-    .card-box { background: var(--card-bg); padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); margin-bottom: 20px; }
-    .form-group { display: flex; flex-direction: column; gap: 12px; margin-top: 15px; }
-    .input-row { display: flex; gap: 10px; }
-    input, select, textarea { flex: 1; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.95rem; }
-    textarea { height: 120px; resize: vertical; font-family: monospace; }
-    button { background: #10b981; color: white; border: none; padding: 12px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 1rem; }
-    button.import-btn { background: #6366f1; }
-    
-    /* 📥 批次模式頁籤切換 */
-    .tab-container { display: flex; gap: 8px; margin-top: 10px; margin-bottom: 10px; border-bottom: 2px solid #e5e7eb; }
-    .tab-btn { background: none; border: none; padding: 8px 14px; font-weight: 600; color: #6b7280; border-bottom: 2px solid transparent; margin-bottom: -2px; border-radius: 0; cursor: pointer; font-size: 0.9rem; }
-    .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#f4f6fb">
+  <title>單字管理後台</title>
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      const saved = localStorage.getItem('wordcard-theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = saved || (prefersDark ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', theme);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1120' : '#f4f6fb');
+    })();
+  </script>
+</head>
+<body>
 
-    .list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px; }
-    .batch-actions { display: flex; justify-content: space-between; align-items: center; background: #f3f4f6; padding: 10px 15px; border-radius: 8px; margin-top: 10px; margin-bottom: 10px; }
-    .batch-actions label { font-size: 0.9rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; }
-    .btn-danger { background: #ef4444; color: white; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
-    
-    .word-list { list-style: none; margin-top: 10px; }
-    .word-item { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #f3f4f6; }
-    .word-content { flex: 1; word-break: break-all; }
-    .badge-unfamiliar { background: #fef3c7; color: #d97706; font-size:0.75rem; padding: 2px 6px; border-radius: 8px; margin-left: 4px; font-weight: bold; }
-    .mark-btn { background: #f59e0b; color: white; border: none; padding: 5px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
-    .del-btn { background: #ef4444; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
-    
-    .file-hint { font-size: 0.85rem; color: #6b7280; background: #f9fafb; padding: 10px; border-radius: 6px; line-height: 1.5; }
-  </style>
+<div class="container admin-container">
+  <header class="nav-bar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+      </div>
+      <h1>單字管理後台</h1>
+    </div>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, updateDoc, query, orderBy, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    <div class="nav-actions">
+      <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="切換深色或淺色主題" title="切換主題">
+        <svg id="iconSun" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <svg id="iconMoon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </button>
+      <a href="index.html" class="nav-btn primary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>返回複習</span>
+      </a>
+    </div>
+  </header>
 
-    const firebaseConfig = {
-      apiKey: "AIzaSyBFQA1RF9HK0V9OHwsEuFCT5qmGicFmsck",
-      authDomain: "my-word-card.firebaseapp.com",
-      projectId: "my-word-card",
-      storageBucket: "my-word-card.firebasestorage.app",
-      messagingSenderId: "495321698729",
-      appId: "1:495321698729:web:14939264ad32ad297034b8",
-      measurementId: "G-4YPWJVZZV1"
-    };
+  <!-- Stats Overview -->
+  <section class="stats-grid" aria-label="字庫統計">
+    <div class="stat-card">
+      <span class="stat-label">總單字數</span>
+      <span class="stat-value indigo" id="statTotal">-</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">不熟單字</span>
+      <span class="stat-value amber" id="statUnfamiliar">-</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">分類數量</span>
+      <span class="stat-value" id="statCategories">-</span>
+    </div>
+  </section>
 
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
+  <!-- Unified Add / Batch Import Panel -->
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span>新增單字</span>
+      </h2>
+    </div>
 
-    let allWords = [];
-    let filteredWords = [];
-    let activeImportMode = 'TEXT'; // 'TEXT' 或 'FILE'
+    <div class="tabs" role="tablist" aria-label="新增方式">
+      <button type="button" class="tab-btn active" id="tabSingleBtn" data-tab="SINGLE" role="tab" aria-selected="true">單筆新增</button>
+      <button type="button" class="tab-btn" id="tabTextBtn" data-tab="TEXT" role="tab" aria-selected="false">批次貼上</button>
+      <button type="button" class="tab-btn" id="tabFileBtn" data-tab="FILE" role="tab" aria-selected="false">檔案匯入</button>
+    </div>
 
-    window.addEventListener('DOMContentLoaded', () => {
-      loadWords();
+    <!-- Single Word Form -->
+    <form id="addForm" class="form-stack">
+      <div class="input-row">
+        <input type="text" id="inWord" placeholder="英文單字 (例: Apple)" autocomplete="off" required>
+        <input type="text" id="inTrans" placeholder="中文翻譯 (例: 蘋果)" autocomplete="off" required>
+      </div>
+
+      <div class="input-row">
+        <div class="select-wrap">
+          <select id="selectCat" class="is-placeholder" aria-label="選擇分類" required>
+            <option value="">請選擇分類</option>
+          </select>
+        </div>
+        <input type="text" id="inCat" class="hidden" placeholder="輸入新分類名稱 (例: 多益)">
+      </div>
+
+      <button type="submit" id="addSubmitBtn" class="btn-submit success">儲存單字</button>
+    </form>
+
+    <!-- Batch Import Form (Text & File) -->
+    <form id="importForm" class="form-stack hidden">
+      <div class="file-hint">
+        每行一個單字，英文與中文用 <strong>逗號</strong> 或 <strong>Tab</strong> 隔開，例如：
+        <code>apple, 蘋果</code>、<code>banana, 香蕉</code>
+      </div>
+
+      <div class="input-row">
+        <div class="select-wrap">
+          <select id="importSelectCat" class="is-placeholder" aria-label="選擇匯入分類" required>
+            <option value="">請選擇分類</option>
+          </select>
+        </div>
+        <input type="text" id="importInCat" class="hidden" placeholder="輸入匯入分類名稱 (例: 多益)">
+      </div>
+
+      <div id="textImportArea">
+        <textarea id="textAreaInput" placeholder="請直接貼上多行單字，例如：&#10;apple, 蘋果&#10;cat, 貓咪"></textarea>
+      </div>
+
+      <div id="fileImportArea" class="hidden">
+        <label class="file-dropzone" for="fileInput">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span class="file-name-label" id="fileNameLabel">點擊選擇 .txt 或 .csv 檔案</span>
+          <input type="file" id="fileInput" accept=".txt,.csv">
+        </label>
+      </div>
+
+      <button type="submit" id="importSubmitBtn" class="btn-submit">開始批次匯入</button>
+    </form>
+  </section>
+
+  <!-- Recent Batch Import 3-Minute Edit / Undo Panel -->
+  <section class="panel recent-batch-panel hidden" id="recentBatchPanel" aria-live="polite">
+    <div class="recent-batch-top">
+      <div class="recent-batch-heading">
+        <div class="recent-batch-title">✨ 剛剛批量新增的單字</div>
+        <div class="recent-batch-meta" id="recentBatchMeta"></div>
+      </div>
+      <div class="countdown-badge" id="recentBatchCountdown">⏱ 03:00</div>
+    </div>
+
+    <div class="recent-batch-actions">
+      <button type="button" class="recent-action-btn primary" id="toggleRecentEditorBtn">✏️ 檢視／編輯單字</button>
+      <button type="button" class="recent-action-btn" id="toggleRecentCatBtn">🏷️ 批次改分類</button>
+      <button type="button" class="recent-action-btn danger" id="undoRecentBatchBtn">🗑️ 全部刪除</button>
+    </div>
+
+    <!-- Batch Change Category Box -->
+    <div class="recent-batch-subbox hidden" id="recentBatchCatBox">
+      <div class="recent-sub-label">將本次新增的所有單字統一移至其他分類：</div>
+      <div class="input-row">
+        <div class="select-wrap">
+          <select id="recentBatchCatSelect" class="is-placeholder" aria-label="選擇新的目標分類">
+            <option value="">請選擇新分類</option>
+          </select>
+        </div>
+        <input type="text" id="recentBatchCatInput" class="hidden" placeholder="輸入新分類名稱">
+      </div>
+      <button type="button" class="btn-submit" id="applyRecentCatBtn" style="height: 42px; font-size: 0.9rem;">套用分類變更</button>
+    </div>
+
+    <!-- Individual Words Editor -->
+    <div class="recent-batch-subbox hidden" id="recentBatchEditor">
+      <div class="recent-sub-label">可直接修改當次新增的英文或翻譯，或刪除單筆：</div>
+      <div class="recent-edit-list" id="recentEditList"></div>
+    </div>
+  </section>
+
+  <!-- Word List Panel -->
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="8" y1="6" x2="21" y2="6"></line>
+          <line x1="8" y1="12" x2="21" y2="12"></line>
+          <line x1="8" y1="18" x2="21" y2="18"></line>
+          <line x1="3" y1="6" x2="3.01" y2="6"></line>
+          <line x1="3" y1="12" x2="3.01" y2="12"></line>
+          <line x1="3" y1="18" x2="3.01" y2="18"></line>
+        </svg>
+        <span>單字列表</span>
+      </h2>
+      <span class="badge" id="listCountBadge">0 筆</span>
+    </div>
+
+    <div class="list-filters">
+      <div class="search-wrap">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input type="search" id="searchInput" placeholder="搜尋英文或中文..." autocomplete="off">
+      </div>
+
+      <div class="select-wrap">
+        <select id="listFilterCat" aria-label="依分類篩選單字">
+          <option value="ALL">📚 所有分類</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="batch-bar">
+      <label class="checkbox-label">
+        <input type="checkbox" id="selectAllCb">
+        <span id="selectAllLabel">全選當前單字</span>
+      </label>
+      <button type="button" class="btn-danger" id="deleteSelectedBtn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+          <path d="M10 11v6M14 11v6"></path>
+        </svg>
+        <span id="deleteSelectedLabel">刪除勾選</span>
+      </button>
+    </div>
+
+    <ul class="word-list" id="wordList">
+      <li class="empty-state loading-pulse">載入單字中...</li>
+    </ul>
+  </section>
+</div>
+
+<!-- Batch Import Category Confirmation Modal -->
+<div class="modal-backdrop hidden" id="confirmImportModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 class="modal-title" id="confirmModalTitle">確認新增到指定分類</h3>
+      <p class="modal-desc">請確認以下匯入分類與單字內容無誤後再送出：</p>
+    </div>
+
+    <div class="modal-summary">
+      <div class="modal-summary-row">
+        <span class="modal-summary-key">目標分類</span>
+        <span class="modal-summary-val">
+          <span class="modal-new-tag hidden" id="modalNewCatTag">新分類</span>
+          <span class="modal-cat-pill" id="modalTargetCat">-</span>
+        </span>
+      </div>
+      <div class="modal-summary-row">
+        <span class="modal-summary-key">匯入來源</span>
+        <span class="modal-summary-val" id="modalSourceLabel">-</span>
+      </div>
+      <div class="modal-summary-row">
+        <span class="modal-summary-key">預計新增數量</span>
+        <span class="modal-summary-val" id="modalWordCount">0 個單字</span>
+      </div>
+      <ul class="modal-preview-list" id="modalPreviewList"></ul>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="modal-btn cancel" id="modalCancelBtn">取消</button>
+      <button type="button" class="modal-btn confirm" id="modalConfirmBtn">確認新增</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+  import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, updateDoc, query, orderBy, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBFQA1RF9HK0V9OHwsEuFCT5qmGicFmsck",
+    authDomain: "my-word-card.firebaseapp.com",
+    projectId: "my-word-card",
+    storageBucket: "my-word-card.firebasestorage.app",
+    messagingSenderId: "495321698729",
+    appId: "1:495321698729:web:14939264ad32ad297034b8",
+    measurementId: "G-4YPWJVZZV1"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  const RECENT_BATCH_KEY = 'wordcard-recent-batch';
+  const RECENT_BATCH_DURATION_MS = 3 * 60 * 1000; // 3 minutes
+
+  // Prevent accidental double-click / iOS gesture zoom without blocking rapid button taps
+  document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+
+  // Theme handling
+  function syncThemeIcons() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.getElementById('iconSun').classList.toggle('hidden', !isDark);
+    document.getElementById('iconMoon').classList.toggle('hidden', isDark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', isDark ? '#0b1120' : '#f4f6fb');
+  }
+
+  document.getElementById('themeToggleBtn').addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('wordcard-theme', next);
+    syncThemeIcons();
+  });
+  syncThemeIcons();
+
+  // Toast helper
+  let toastTimer = null;
+  function showToast(msg) {
+    const container = document.getElementById('toastContainer');
+    container.innerHTML = '';
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    container.appendChild(el);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.remove();
+    }, 2400);
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  let allWords = [];
+  let filteredWords = [];
+  let activeTab = 'SINGLE'; // 'SINGLE' | 'TEXT' | 'FILE'
+  let pendingImport = null;
+  let recentBatch = null;
+  let countdownInterval = null;
+
+  const selectCat = document.getElementById('selectCat');
+  const inCat = document.getElementById('inCat');
+  const importSelectCat = document.getElementById('importSelectCat');
+  const importInCat = document.getElementById('importInCat');
+  const listFilterCat = document.getElementById('listFilterCat');
+  const searchInput = document.getElementById('searchInput');
+  const selectAllCb = document.getElementById('selectAllCb');
+  const wordListEl = document.getElementById('wordList');
+  const fileInput = document.getElementById('fileInput');
+  const fileNameLabel = document.getElementById('fileNameLabel');
+
+  // Recent batch elements
+  const recentBatchPanel = document.getElementById('recentBatchPanel');
+  const recentBatchMeta = document.getElementById('recentBatchMeta');
+  const recentBatchCountdown = document.getElementById('recentBatchCountdown');
+  const recentBatchCatBox = document.getElementById('recentBatchCatBox');
+  const recentBatchCatSelect = document.getElementById('recentBatchCatSelect');
+  const recentBatchCatInput = document.getElementById('recentBatchCatInput');
+  const recentBatchEditor = document.getElementById('recentBatchEditor');
+  const recentEditList = document.getElementById('recentEditList');
+
+  // Modal elements
+  const confirmImportModal = document.getElementById('confirmImportModal');
+  const modalTargetCat = document.getElementById('modalTargetCat');
+  const modalNewCatTag = document.getElementById('modalNewCatTag');
+  const modalSourceLabel = document.getElementById('modalSourceLabel');
+  const modalWordCount = document.getElementById('modalWordCount');
+  const modalPreviewList = document.getElementById('modalPreviewList');
+  const modalConfirmBtn = document.getElementById('modalConfirmBtn');
+  const modalCancelBtn = document.getElementById('modalCancelBtn');
+
+  function syncPlaceholderStyle(selectEl) {
+    selectEl.classList.toggle('is-placeholder', !selectEl.value);
+  }
+
+  function switchTab(mode) {
+    activeTab = mode;
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      const isActive = btn.dataset.tab === mode;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', String(isActive));
     });
 
-    async function loadWords() {
+    document.getElementById('addForm').classList.toggle('hidden', mode !== 'SINGLE');
+    document.getElementById('importForm').classList.toggle('hidden', mode === 'SINGLE');
+    document.getElementById('textImportArea').classList.toggle('hidden', mode !== 'TEXT');
+    document.getElementById('fileImportArea').classList.toggle('hidden', mode !== 'FILE');
+  }
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  function toggleCatInput() {
+    const isNew = selectCat.value === 'NEW';
+    inCat.classList.toggle('hidden', !isNew);
+    inCat.required = isNew;
+    syncPlaceholderStyle(selectCat);
+  }
+
+  function toggleImportCatInput() {
+    const isNew = importSelectCat.value === 'NEW';
+    importInCat.classList.toggle('hidden', !isNew);
+    importInCat.required = isNew;
+    syncPlaceholderStyle(importSelectCat);
+  }
+
+  function toggleRecentCatInput() {
+    const isNew = recentBatchCatSelect.value === 'NEW';
+    recentBatchCatInput.classList.toggle('hidden', !isNew);
+    syncPlaceholderStyle(recentBatchCatSelect);
+  }
+
+  selectCat.addEventListener('change', toggleCatInput);
+  importSelectCat.addEventListener('change', toggleImportCatInput);
+  recentBatchCatSelect.addEventListener('change', toggleRecentCatInput);
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length > 0) {
+      fileNameLabel.textContent = `已選擇：${fileInput.files[0].name}`;
+    } else {
+      fileNameLabel.textContent = '點擊選擇 .txt 或 .csv 檔案';
+    }
+  });
+
+  function updateStats() {
+    const uniqueCats = new Set(allWords.map(w => w.category || '預設'));
+    document.getElementById('statTotal').textContent = allWords.length;
+    document.getElementById('statUnfamiliar').textContent = allWords.filter(w => w.isUnfamiliar).length;
+    document.getElementById('statCategories').textContent = uniqueCats.size;
+  }
+
+  function renderCategories(preserveCatSingle, preserveCatImport) {
+    const categories = [...new Set(allWords.map(w => w.category || '預設'))];
+    const prevSingle = preserveCatSingle !== undefined ? preserveCatSingle : selectCat.value;
+    const prevImport = preserveCatImport !== undefined ? preserveCatImport : importSelectCat.value;
+    const prevRecent = recentBatchCatSelect.value;
+
+    const formOptions =
+      `<option value="">請選擇分類</option>` +
+      categories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('') +
+      `<option value="NEW">➕ 建立新分類...</option>`;
+
+    selectCat.innerHTML = formOptions;
+    importSelectCat.innerHTML = formOptions;
+
+    recentBatchCatSelect.innerHTML =
+      `<option value="">請選擇新分類</option>` +
+      categories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('') +
+      `<option value="NEW">➕ 建立新分類...</option>`;
+
+    // Default to "" ("請選擇分類") unless user explicitly selected an existing valid value
+    selectCat.value = (prevSingle && (categories.includes(prevSingle) || prevSingle === 'NEW')) ? prevSingle : '';
+    importSelectCat.value = (prevImport && (categories.includes(prevImport) || prevImport === 'NEW')) ? prevImport : '';
+    recentBatchCatSelect.value = (prevRecent && (categories.includes(prevRecent) || prevRecent === 'NEW')) ? prevRecent : '';
+
+    const currentSelected = listFilterCat.value || 'ALL';
+    const unfamiliarCount = allWords.filter(w => w.isUnfamiliar).length;
+    listFilterCat.innerHTML =
+      `<option value="ALL">📚 所有分類 (${allWords.length})</option>` +
+      `<option value="UNFAMILIAR">🔥 不熟單字 (${unfamiliarCount})</option>` +
+      categories.map(c => {
+        const count = allWords.filter(w => (w.category || '預設') === c).length;
+        return `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${count})</option>`;
+      }).join('');
+
+    listFilterCat.value = (categories.includes(currentSelected) || currentSelected === 'UNFAMILIAR') ? currentSelected : 'ALL';
+
+    toggleCatInput();
+    toggleImportCatInput();
+    toggleRecentCatInput();
+  }
+
+  /* =========================================
+     RECENT BATCH 3-MINUTE EDIT / UNDO LOGIC
+     ========================================= */
+  function saveRecentBatchStorage() {
+    if (!recentBatch || recentBatch.ids.length === 0 || Date.now() >= recentBatch.expiresAt) {
+      localStorage.removeItem(RECENT_BATCH_KEY);
+    } else {
+      localStorage.setItem(RECENT_BATCH_KEY, JSON.stringify(recentBatch));
+    }
+  }
+
+  function loadRecentBatchFromStorage() {
+    try {
+      const raw = localStorage.getItem(RECENT_BATCH_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.ids) || !parsed.expiresAt || Date.now() >= parsed.expiresAt) {
+        localStorage.removeItem(RECENT_BATCH_KEY);
+        return null;
+      }
+      return parsed;
+    } catch {
+      localStorage.removeItem(RECENT_BATCH_KEY);
+      return null;
+    }
+  }
+
+  function clearRecentBatch(expiredToast = false) {
+    recentBatch = null;
+    localStorage.removeItem(RECENT_BATCH_KEY);
+    if (countdownInterval) {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+    }
+    recentBatchPanel.classList.add('hidden');
+    recentBatchCatBox.classList.add('hidden');
+    recentBatchEditor.classList.add('hidden');
+    if (expiredToast) {
+      showToast('本次批次新增的 3 分鐘快速修改時間已結束');
+    }
+  }
+
+  function getRecentBatchWords() {
+    if (!recentBatch) return [];
+    const wordMap = new Map(allWords.map(w => [w.id, w]));
+    return recentBatch.ids.map(id => wordMap.get(id)).filter(Boolean);
+  }
+
+  function formatCountdown(ms) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function updateCountdownDisplay() {
+    if (!recentBatch) return;
+    const remaining = recentBatch.expiresAt - Date.now();
+    if (remaining <= 0) {
+      clearRecentBatch(true);
+      return;
+    }
+    recentBatchCountdown.textContent = `⏱ ${formatCountdown(remaining)}`;
+    recentBatchCountdown.classList.toggle('urgent', remaining <= 30000);
+  }
+
+  function renderRecentBatchEditor() {
+    const words = getRecentBatchWords();
+    if (words.length === 0) {
+      clearRecentBatch(false);
+      return;
+    }
+
+    recentEditList.innerHTML = words.map(w => `
+      <div class="recent-edit-row" data-id="${escapeHtml(w.id)}">
+        <input type="text" class="recent-edit-word" value="${escapeHtml(w.word)}" placeholder="英文單字" aria-label="英文單字">
+        <input type="text" class="recent-edit-trans" value="${escapeHtml(w.translation)}" placeholder="中文翻譯" aria-label="中文翻譯">
+        <div class="recent-row-btns">
+          <button type="button" class="mini-btn save" data-recent-action="save" data-id="${escapeHtml(w.id)}">儲存</button>
+          <button type="button" class="mini-btn del" data-recent-action="delete" data-id="${escapeHtml(w.id)}" aria-label="刪除此單字" title="刪除">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function syncRecentBatchUI() {
+    if (!recentBatch) {
+      recentBatchPanel.classList.add('hidden');
+      return;
+    }
+    if (Date.now() >= recentBatch.expiresAt) {
+      clearRecentBatch(false);
+      return;
+    }
+
+    // Reconcile IDs with existing words in DB
+    const existingIds = new Set(allWords.map(w => w.id));
+    recentBatch.ids = recentBatch.ids.filter(id => existingIds.has(id));
+    saveRecentBatchStorage();
+
+    const words = getRecentBatchWords();
+    if (words.length === 0) {
+      clearRecentBatch(false);
+      return;
+    }
+
+    const batchCats = [...new Set(words.map(w => w.category || '預設'))];
+    const catDisplay = batchCats.join('、');
+    recentBatchMeta.innerHTML =
+      `分類：<strong>${escapeHtml(catDisplay)}</strong>・共 <strong>${words.length}</strong> 個單字（${escapeHtml(recentBatch.sourceLabel || '批次新增')}，3 分鐘內可修改或全部刪除）`;
+
+    recentBatchPanel.classList.remove('hidden');
+    updateCountdownDisplay();
+
+    if (!recentBatchEditor.classList.contains('hidden')) {
+      renderRecentBatchEditor();
+    }
+
+    if (!countdownInterval) {
+      countdownInterval = setInterval(updateCountdownDisplay, 1000);
+    }
+  }
+
+  document.getElementById('toggleRecentEditorBtn').addEventListener('click', () => {
+    const willShow = recentBatchEditor.classList.contains('hidden');
+    recentBatchEditor.classList.toggle('hidden', !willShow);
+    if (willShow) {
+      recentBatchCatBox.classList.add('hidden');
+      renderRecentBatchEditor();
+    }
+  });
+
+  document.getElementById('toggleRecentCatBtn').addEventListener('click', () => {
+    const willShow = recentBatchCatBox.classList.contains('hidden');
+    recentBatchCatBox.classList.toggle('hidden', !willShow);
+    if (willShow) {
+      recentBatchEditor.classList.add('hidden');
+    }
+  });
+
+  document.getElementById('applyRecentCatBtn').addEventListener('click', async () => {
+    if (!recentBatch || Date.now() >= recentBatch.expiresAt) {
+      clearRecentBatch(true);
+      return;
+    }
+    if (!recentBatchCatSelect.value) {
+      showToast('請先選擇要更改的新分類');
+      recentBatchCatSelect.focus();
+      return;
+    }
+    const newCategory = recentBatchCatSelect.value === 'NEW'
+      ? recentBatchCatInput.value.trim()
+      : recentBatchCatSelect.value;
+
+    if (!newCategory) {
+      showToast('請輸入新分類名稱');
+      recentBatchCatInput.focus();
+      return;
+    }
+
+    const words = getRecentBatchWords();
+    if (words.length === 0) {
+      clearRecentBatch(false);
+      return;
+    }
+
+    const btn = document.getElementById('applyRecentCatBtn');
+    btn.disabled = true;
+    btn.textContent = '更新分類中...';
+
+    try {
+      for (let i = 0; i < words.length; i += 400) {
+        const chunk = words.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach(w => batch.update(doc(db, "words", w.id), { category: newCategory }));
+        await batch.commit();
+      }
+
+      words.forEach(w => { w.category = newCategory; });
+      recentBatch.category = newCategory;
+      saveRecentBatchStorage();
+
+      recentBatchCatSelect.value = '';
+      recentBatchCatInput.value = '';
+      recentBatchCatBox.classList.add('hidden');
+
+      updateStats();
+      renderCategories();
+      filterListWords();
+      syncRecentBatchUI();
+      showToast(`已將這 ${words.length} 個單字移至「${newCategory}」`);
+    } catch (err) {
+      console.error(err);
+      showToast('更改分類失敗，請稍後再試');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '套用分類變更';
+    }
+  });
+
+  document.getElementById('undoRecentBatchBtn').addEventListener('click', async () => {
+    if (!recentBatch || Date.now() >= recentBatch.expiresAt) {
+      clearRecentBatch(true);
+      return;
+    }
+    const words = getRecentBatchWords();
+    if (words.length === 0) {
+      clearRecentBatch(false);
+      return;
+    }
+
+    if (!confirm(`確定要全部刪除剛剛批量新增的 ${words.length} 個單字嗎？`)) return;
+
+    const btn = document.getElementById('undoRecentBatchBtn');
+    btn.disabled = true;
+    try {
+      const idsToDelete = words.map(w => w.id);
+      for (let i = 0; i < idsToDelete.length; i += 400) {
+        const chunk = idsToDelete.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach(id => batch.delete(doc(db, "words", id)));
+        await batch.commit();
+      }
+
+      const deletedSet = new Set(idsToDelete);
+      allWords = allWords.filter(w => !deletedSet.has(w.id));
+      clearRecentBatch(false);
+      updateStats();
+      renderCategories();
+      filterListWords();
+      showToast(`已撤銷並刪除 ${idsToDelete.length} 個單字`);
+    } catch (err) {
+      console.error(err);
+      showToast('全部刪除失敗，請稍後再試');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  recentEditList.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-recent-action]');
+    if (!btn) return;
+    if (!recentBatch || Date.now() >= recentBatch.expiresAt) {
+      clearRecentBatch(true);
+      return;
+    }
+
+    const id = btn.dataset.id;
+    const action = btn.dataset.recentAction;
+    const row = btn.closest('.recent-edit-row');
+    const wordObj = allWords.find(w => w.id === id);
+    if (!wordObj || !row) return;
+
+    if (action === 'save') {
+      const newWord = row.querySelector('.recent-edit-word').value.trim();
+      const newTrans = row.querySelector('.recent-edit-trans').value.trim();
+      if (!newWord || !newTrans) {
+        showToast('英文單字與中文翻譯不能為空');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '...';
+      try {
+        await updateDoc(doc(db, "words", id), { word: newWord, translation: newTrans });
+        wordObj.word = newWord;
+        wordObj.translation = newTrans;
+        filterListWords();
+        showToast(`已更新「${newWord}」`);
+      } catch (err) {
+        console.error(err);
+        showToast('更新失敗，請稍後再試');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '儲存';
+      }
+    } else if (action === 'delete') {
+      btn.disabled = true;
+      try {
+        await deleteDoc(doc(db, "words", id));
+        allWords = allWords.filter(w => w.id !== id);
+        recentBatch.ids = recentBatch.ids.filter(itemId => itemId !== id);
+        saveRecentBatchStorage();
+        updateStats();
+        renderCategories();
+        filterListWords();
+        syncRecentBatchUI();
+        showToast(`已刪除「${wordObj.word}」`);
+      } catch (err) {
+        console.error(err);
+        btn.disabled = false;
+        showToast('刪除失敗，請稍後再試');
+      }
+    }
+  });
+
+  /* =========================================
+     CUSTOM CONFIRM IMPORT MODAL
+     ========================================= */
+  function openConfirmImportModal(payload) {
+    pendingImport = payload;
+    document.getElementById('confirmModalTitle').textContent = `確認新增到「${payload.category}」？`;
+    modalTargetCat.textContent = payload.category;
+    modalNewCatTag.classList.toggle('hidden', !payload.isNewCategory);
+    modalSourceLabel.textContent = payload.sourceLabel;
+    modalWordCount.textContent = `共 ${payload.items.length} 個單字`;
+    modalConfirmBtn.textContent = '確認新增';
+
+    const previewItems = payload.items.slice(0, 5);
+    let previewHtml = previewItems.map(item => `
+      <li>
+        <strong>${escapeHtml(item.word)}</strong>
+        <span>${escapeHtml(item.translation)}</span>
+      </li>
+    `).join('');
+
+    if (payload.items.length > 5) {
+      previewHtml += `<li style="justify-content:center; color: var(--text-muted);">...及其他 ${payload.items.length - 5} 個單字</li>`;
+    }
+    modalPreviewList.innerHTML = previewHtml;
+
+    confirmImportModal.classList.remove('hidden');
+  }
+
+  function closeConfirmImportModal() {
+    confirmImportModal.classList.add('hidden');
+    pendingImport = null;
+  }
+
+  modalCancelBtn.addEventListener('click', closeConfirmImportModal);
+  confirmImportModal.addEventListener('click', (e) => {
+    if (e.target === confirmImportModal) closeConfirmImportModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !confirmImportModal.classList.contains('hidden')) {
+      closeConfirmImportModal();
+    }
+  });
+
+  modalConfirmBtn.addEventListener('click', async () => {
+    if (!pendingImport) return;
+    const payload = pendingImport;
+    closeConfirmImportModal();
+    await executeBatchImport(payload);
+  });
+
+  async function executeBatchImport({ items, category, sourceLabel }) {
+    const submitBtn = document.getElementById('importSubmitBtn');
+    submitBtn.disabled = true;
+    submitBtn.textContent = `匯入中 (0 / ${items.length})...`;
+
+    try {
+      const createdIds = [];
+      let imported = 0;
+
+      for (let i = 0; i < items.length; i += 400) {
+        const chunk = items.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach(({ word, translation }) => {
+          const newDocRef = doc(collection(db, "words"));
+          createdIds.push(newDocRef.id);
+          batch.set(newDocRef, {
+            word,
+            translation,
+            category,
+            isUnfamiliar: false,
+            createdAt: serverTimestamp()
+          });
+        });
+        await batch.commit();
+        imported += chunk.length;
+        submitBtn.textContent = `匯入中 (${imported} / ${items.length})...`;
+      }
+
+      document.getElementById('textAreaInput').value = '';
+      fileInput.value = '';
+      fileNameLabel.textContent = '點擊選擇 .txt 或 .csv 檔案';
+      importInCat.value = '';
+
+      // Record 3-minute recent batch edit/undo session
+      recentBatch = {
+        ids: createdIds,
+        category,
+        sourceLabel,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + RECENT_BATCH_DURATION_MS
+      };
+      saveRecentBatchStorage();
+      recentBatchCatBox.classList.add('hidden');
+      recentBatchEditor.classList.add('hidden');
+
+      showToast(`🎉 成功匯入 ${items.length} 個單字到「${category}」`);
+      // Reset import category back to "請選擇分類" after batch import
+      await loadWords(undefined, '');
+      recentBatchPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (err) {
+      console.error(err);
+      showToast('匯入過程發生錯誤，請稍後再試');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = '開始批次匯入';
+    }
+  }
+
+  /* =========================================
+     WORD LIST & CRUD
+     ========================================= */
+  function updateSelectionUI() {
+    const allCbs = wordListEl.querySelectorAll('.word-checkbox');
+    const checkedCount = wordListEl.querySelectorAll('.word-checkbox:checked').length;
+
+    selectAllCb.checked = allCbs.length > 0 && checkedCount === allCbs.length;
+    document.getElementById('selectAllLabel').textContent =
+      checkedCount > 0 ? `已勾選 ${checkedCount} 筆` : '全選當前單字';
+
+    const delBtn = document.getElementById('deleteSelectedBtn');
+    const delLabel = document.getElementById('deleteSelectedLabel');
+    delBtn.classList.toggle('active', checkedCount > 0);
+    delLabel.textContent = checkedCount > 0 ? `刪除 (${checkedCount})` : '刪除勾選';
+  }
+
+  function filterListWords() {
+    const selected = listFilterCat.value;
+    const keyword = searchInput.value.trim().toLowerCase();
+
+    filteredWords = allWords.filter(w => {
+      if (selected === 'UNFAMILIAR' && !w.isUnfamiliar) return false;
+      if (selected !== 'ALL' && selected !== 'UNFAMILIAR' && (w.category || '預設') !== selected) return false;
+      if (keyword) {
+        const matchWord = (w.word || '').toLowerCase().includes(keyword);
+        const matchTrans = (w.translation || '').toLowerCase().includes(keyword);
+        return matchWord || matchTrans;
+      }
+      return true;
+    });
+
+    renderWords();
+  }
+
+  function renderWords() {
+    document.getElementById('listCountBadge').textContent = `${filteredWords.length} 筆`;
+
+    if (filteredWords.length === 0) {
+      wordListEl.innerHTML = `<li class="empty-state">目前沒有符合條件的單字</li>`;
+      updateSelectionUI();
+      return;
+    }
+
+    wordListEl.innerHTML = filteredWords.map(w => `
+      <li class="word-item" data-id="${escapeHtml(w.id)}">
+        <input type="checkbox" class="word-checkbox" value="${escapeHtml(w.id)}" aria-label="選取 ${escapeHtml(w.word)}">
+        <div class="word-main">
+          <div class="word-line">
+            <span class="word-en">${escapeHtml(w.word)}</span>
+            <span class="word-zh">${escapeHtml(w.translation)}</span>
+          </div>
+          <div class="word-meta">
+            <span class="badge">${escapeHtml(w.category || '預設')}</span>
+            ${w.isUnfamiliar ? '<span class="badge badge-unfamiliar">🔥 不熟</span>' : ''}
+          </div>
+        </div>
+        <div class="word-actions">
+          <button type="button" class="mini-btn mark ${w.isUnfamiliar ? 'is-unfamiliar' : ''}" data-action="toggle" data-id="${escapeHtml(w.id)}">
+            ${w.isUnfamiliar ? '✅ 移出' : '🔥 不熟'}
+          </button>
+          <button type="button" class="mini-btn del" data-action="delete" data-id="${escapeHtml(w.id)}" aria-label="刪除單字" title="刪除">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <path d="M10 11v6M14 11v6"></path>
+            </svg>
+          </button>
+        </div>
+      </li>
+    `).join('');
+
+    updateSelectionUI();
+  }
+
+  async function loadWords(preserveCatSingle, preserveCatImport) {
+    try {
       const q = query(collection(db, "words"), orderBy("createdAt", "desc"));
       const querySnapshot = await getDocs(q);
       allWords = [];
-      querySnapshot.forEach((doc) => {
-        allWords.push({ id: doc.id, ...doc.data() });
+      querySnapshot.forEach((d) => {
+        allWords.push({ id: d.id, ...d.data() });
       });
+      updateStats();
+      renderCategories(preserveCatSingle, preserveCatImport);
+      filterListWords();
+      if (!recentBatch) {
+        recentBatch = loadRecentBatchFromStorage();
+      }
+      syncRecentBatchUI();
+    } catch (e) {
+      console.error("載入單字失敗:", e);
+      wordListEl.innerHTML = `<li class="empty-state">載入失敗，請檢查網路連線後重整</li>`;
+      showToast("無法連線至資料庫");
+    }
+  }
+
+  // Event delegation for list actions & checkboxes
+  wordListEl.addEventListener('change', (e) => {
+    if (e.target.classList.contains('word-checkbox')) {
+      updateSelectionUI();
+    }
+  });
+
+  wordListEl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+
+    const id = btn.dataset.id;
+    const action = btn.dataset.action;
+    const wordObj = allWords.find(w => w.id === id);
+    if (!wordObj) return;
+
+    if (action === 'toggle') {
+      const newStatus = !wordObj.isUnfamiliar;
+      wordObj.isUnfamiliar = newStatus;
+      updateStats();
       renderCategories();
       filterListWords();
-    }
-
-    function renderCategories() {
-      const categories = [...new Set(allWords.map(w => w.category))];
-      
-      const formOptions = categories.map(c => `<option value="${c}">${c}</option>`).join('') + `<option value="NEW">➕ 建立新分類...</option>`;
-      document.getElementById('selectCat').innerHTML = formOptions;
-      document.getElementById('importSelectCat').innerHTML = formOptions;
-
-      const listFilterSelect = document.getElementById('listFilterCat');
-      const currentSelected = listFilterSelect.value || 'ALL';
-      listFilterSelect.innerHTML = `<option value="ALL">📚 所有分類 (${allWords.length})</option>` +
-        `<option value="UNFAMILIAR">🔥 不熟單字 (${allWords.filter(w=>w.isUnfamiliar).length})</option>` +
-        categories.map(c => `<option value="${c}">${c}</option>`).join('');
-      listFilterSelect.value = (categories.includes(currentSelected) || currentSelected === 'UNFAMILIAR') ? currentSelected : 'ALL';
-
-      toggleCatInput();
-      toggleImportCatInput();
-    }
-
-    window.switchImportTab = function(mode) {
-      activeImportMode = mode;
-      document.getElementById('tabTextBtn').classList.toggle('active', mode === 'TEXT');
-      document.getElementById('tabFileBtn').classList.toggle('active', mode === 'FILE');
-      document.getElementById('textImportArea').style.display = mode === 'TEXT' ? 'block' : 'none';
-      document.getElementById('fileImportArea').style.display = mode === 'FILE' ? 'block' : 'none';
-    }
-
-    window.filterListWords = function() {
-      const selected = document.getElementById('listFilterCat').value;
-      if (selected === 'ALL') filteredWords = allWords;
-      else if (selected === 'UNFAMILIAR') filteredWords = allWords.filter(w => w.isUnfamiliar);
-      else filteredWords = allWords.filter(w => w.category === selected);
-      
-      renderWords();
-    }
-
-    window.toggleCatInput = function() {
-      const selectCat = document.getElementById('selectCat');
-      const inCat = document.getElementById('inCat');
-      inCat.style.display = selectCat.value === 'NEW' ? 'block' : 'none';
-      inCat.required = selectCat.value === 'NEW';
-    }
-
-    window.toggleImportCatInput = function() {
-      const selectCat = document.getElementById('importSelectCat');
-      const inCat = document.getElementById('importInCat');
-      inCat.style.display = selectCat.value === 'NEW' ? 'block' : 'none';
-      inCat.required = selectCat.value === 'NEW';
-    }
-
-    function renderWords() {
-      const list = document.getElementById('wordList');
-      if (filteredWords.length === 0) {
-        list.innerHTML = '<li style="color:#9ca3af; text-align:center; padding:15px;">此分類目前沒有單字喔！</li>';
-        document.getElementById('selectAllCb').checked = false;
-        return;
+      try {
+        await updateDoc(doc(db, "words", id), { isUnfamiliar: newStatus });
+        showToast(newStatus ? `已標記「${wordObj.word}」為不熟` : `已將「${wordObj.word}」移出不熟`);
+      } catch (err) {
+        console.error(err);
+        wordObj.isUnfamiliar = !newStatus;
+        updateStats();
+        renderCategories();
+        filterListWords();
+        showToast("更新失敗，請稍後再試");
       }
-
-      list.innerHTML = filteredWords.map(w => `
-        <li class="word-item">
-          <input type="checkbox" class="word-checkbox" value="${w.id}">
-          <div class="word-content">
-            <strong style="font-size:1.05rem;">${w.word}</strong> - <span style="color:#4b5563;">${w.translation}</span>
-            <span style="font-size:0.75rem; background:#e0e7ff; color:#3730a3; padding:2px 6px; border-radius:8px; margin-left:4px;">${w.category || '預設'}</span>
-            ${w.isUnfamiliar ? '<span class="badge-unfamiliar">🔥 不熟</span>' : ''}
-          </div>
-          <button class="mark-btn" onclick="toggleWordUnfamiliar('${w.id}', ${!!w.isUnfamiliar})">${w.isUnfamiliar ? '✅ 移出' : '🔥 不熟'}</button>
-          <button class="del-btn" onclick="deleteWord('${w.id}')">刪除</button>
-        </li>
-      `).join('');
-
-      document.getElementById('selectAllCb').checked = false;
-    }
-
-    window.toggleWordUnfamiliar = async function(id, currentStatus) {
-      await updateDoc(doc(db, "words", id), { isUnfamiliar: !currentStatus });
-      await loadWords();
-    }
-
-    window.toggleSelectAll = function() {
-      const isChecked = document.getElementById('selectAllCb').checked;
-      const checkboxes = document.querySelectorAll('.word-checkbox');
-      checkboxes.forEach(cb => cb.checked = isChecked);
-    }
-
-    window.deleteSelectedWords = async function() {
-      const selected = Array.from(document.querySelectorAll('.word-checkbox:checked')).map(cb => cb.value);
-      if (selected.length === 0) {
-        alert('請先勾選要刪除的單字！');
-        return;
+    } else if (action === 'delete') {
+      if (!confirm(`確定要刪除「${wordObj.word}」嗎？`)) return;
+      btn.disabled = true;
+      try {
+        await deleteDoc(doc(db, "words", id));
+        allWords = allWords.filter(w => w.id !== id);
+        updateStats();
+        renderCategories();
+        filterListWords();
+        syncRecentBatchUI();
+        showToast(`已刪除「${wordObj.word}」`);
+      } catch (err) {
+        console.error(err);
+        btn.disabled = false;
+        showToast("刪除失敗，請稍後再試");
       }
+    }
+  });
 
-      if (confirm(`確定要刪除選取的 ${selected.length} 個單字嗎？`)) {
+  listFilterCat.addEventListener('change', filterListWords);
+  searchInput.addEventListener('input', filterListWords);
+
+  selectAllCb.addEventListener('change', () => {
+    const checked = selectAllCb.checked;
+    wordListEl.querySelectorAll('.word-checkbox').forEach(cb => { cb.checked = checked; });
+    updateSelectionUI();
+  });
+
+  document.getElementById('deleteSelectedBtn').addEventListener('click', async () => {
+    const selectedIds = Array.from(wordListEl.querySelectorAll('.word-checkbox:checked')).map(cb => cb.value);
+    if (selectedIds.length === 0) {
+      showToast('請先勾選要刪除的單字');
+      return;
+    }
+
+    if (!confirm(`確定要刪除選取的 ${selectedIds.length} 個單字嗎？`)) return;
+
+    const btn = document.getElementById('deleteSelectedBtn');
+    btn.disabled = true;
+    try {
+      for (let i = 0; i < selectedIds.length; i += 400) {
+        const chunk = selectedIds.slice(i, i + 400);
         const batch = writeBatch(db);
-        selected.forEach(id => {
-          batch.delete(doc(db, "words", id));
-        });
+        chunk.forEach(id => batch.delete(doc(db, "words", id)));
         await batch.commit();
-        alert('🎉 批次刪除成功！');
-        await loadWords();
       }
+      const deletedSet = new Set(selectedIds);
+      allWords = allWords.filter(w => !deletedSet.has(w.id));
+      updateStats();
+      renderCategories();
+      filterListWords();
+      syncRecentBatchUI();
+      showToast(`已成功刪除 ${selectedIds.length} 個單字`);
+    } catch (err) {
+      console.error(err);
+      showToast('批次刪除失敗，請稍後再試');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Add single word
+  document.getElementById('addForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const word = document.getElementById('inWord').value.trim();
+    const translation = document.getElementById('inTrans').value.trim();
+
+    if (!selectCat.value) {
+      showToast('請先選擇分類');
+      selectCat.focus();
+      return;
     }
 
-    // 單一新增提交
-    document.getElementById('addForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const word = document.getElementById('inWord').value.trim();
-      const translation = document.getElementById('inTrans').value.trim();
-      const selectCat = document.getElementById('selectCat');
-      const inCat = document.getElementById('inCat');
-      let category = selectCat.value === 'NEW' ? inCat.value.trim() : selectCat.value;
+    const category = selectCat.value === 'NEW' ? inCat.value.trim() : selectCat.value;
+    if (!category) {
+      showToast('請輸入新分類名稱');
+      inCat.focus();
+      return;
+    }
+    if (!word || !translation) return;
 
+    const submitBtn = document.getElementById('addSubmitBtn');
+    submitBtn.disabled = true;
+    submitBtn.textContent = '儲存中...';
+
+    try {
       await addDoc(collection(db, "words"), {
-        word, translation, category: category || '預設', isUnfamiliar: false, createdAt: serverTimestamp()
+        word,
+        translation,
+        category,
+        isUnfamiliar: false,
+        createdAt: serverTimestamp()
       });
 
       document.getElementById('inWord').value = '';
       document.getElementById('inTrans').value = '';
       inCat.value = '';
-      await loadWords();
-    });
-
-    // 📥 批次匯入提交（文字框 / 檔案 雙模式）
-    document.getElementById('importForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const selectCat = document.getElementById('importSelectCat');
-      const inCat = document.getElementById('importInCat');
-      let category = selectCat.value === 'NEW' ? inCat.value.trim() : selectCat.value;
-
-      let text = '';
-      if (activeImportMode === 'TEXT') {
-        text = document.getElementById('textAreaInput').value;
-        if (!text.trim()) return alert('請在文字框中貼上或輸入單字！');
-      } else {
-        const fileInput = document.getElementById('fileInput');
-        if (!fileInput.files.length) return alert('請選擇檔案！');
-        text = await fileInput.files[0].text();
-      }
-
-      const lines = text.split(/\r?\n/);
-      let batch = writeBatch(db);
-      let count = 0;
-      let batchCounter = 0;
-
-      for (let line of lines) {
-        line = line.trim();
-        if (!line) continue;
-        let word = line, translation = '(未填寫)';
-        if (line.includes(',') || line.includes('\t')) {
-          const parts = line.replace('\t', ',').split(',', 2);
-          word = parts[0].trim();
-          translation = parts[1] ? parts[1].trim() : '(未填寫)';
-        }
-        if (word) {
-          const newDocRef = doc(collection(db, "words"));
-          batch.set(newDocRef, {
-            word, translation, category: category || '預設', isUnfamiliar: false, createdAt: serverTimestamp()
-          });
-          count++;
-          batchCounter++;
-
-          if (batchCounter >= 400) {
-            await batch.commit();
-            batch = writeBatch(db);
-            batchCounter = 0;
-          }
-        }
-      }
-
-      if (batchCounter > 0) {
-        await batch.commit();
-      }
-
-      alert(`🎉 成功匯入 ${count} 個單字！`);
-      document.getElementById('textAreaInput').value = '';
-      document.getElementById('fileInput').value = '';
-      inCat.value = '';
-      await loadWords();
-    });
-
-    window.deleteWord = async function(id) {
-      if (confirm('確定要刪除這個單字嗎？')) {
-        await deleteDoc(doc(db, "words", id));
-        await loadWords();
-      }
+      showToast(`已新增「${word}」到「${category}」`);
+      await loadWords(category, undefined);
+      document.getElementById('inWord').focus();
+    } catch (err) {
+      console.error(err);
+      showToast('新增失敗，請稍後再試');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = '儲存單字';
     }
-  </script>
-</head>
-<body>
+  });
 
-<div class="container">
-  <div class="nav-bar">
-    <h2>⚙️ 單字管理後台</h2>
-    <a href="index.html" class="nav-btn">🎴 回到複習卡片 →</a>
-  </div>
+  // Batch import (Text or File) -> Validate then open Confirmation Modal
+  document.getElementById('importForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
 
-  <!-- 📥 批次匯入單字區塊 (支援頁籤切換) -->
-  <div class="card-box">
-    <h3>📥 批次新增單字</h3>
-    
-    <div class="tab-container">
-      <button class="tab-btn active" id="tabTextBtn" onclick="switchImportTab('TEXT')">✍️ 手動貼上文字框</button>
-      <button class="tab-btn" id="tabFileBtn" onclick="switchImportTab('FILE')">📁 上傳檔案 (.txt / .csv)</button>
-    </div>
+    if (!importSelectCat.value) {
+      showToast('請先選擇要匯入的分類');
+      importSelectCat.focus();
+      return;
+    }
 
-    <div class="file-hint">
-      💡 格式說明：每行一個單字，英文與中文用<strong>逗號</strong>隔開。<br>
-      例如：<br>
-      <code>apple, 蘋果</code><br>
-      <code>banana, 香蕉</code>
-    </div>
+    const isNewCategory = importSelectCat.value === 'NEW';
+    const category = isNewCategory ? importInCat.value.trim() : importSelectCat.value;
+    if (!category) {
+      showToast('請輸入新分類名稱');
+      importInCat.focus();
+      return;
+    }
 
-    <form id="importForm" class="form-group">
-      <div class="input-row">
-        <select id="importSelectCat" onchange="toggleImportCatInput()"></select>
-        <input type="text" id="importInCat" placeholder="請輸入匯入單字的分類名稱 (例: 多益)">
-      </div>
+    let text = '';
+    let sourceLabel = '批次貼上';
+    if (activeTab === 'TEXT') {
+      text = document.getElementById('textAreaInput').value;
+      if (!text.trim()) {
+        showToast('請先貼上或輸入單字內容');
+        return;
+      }
+    } else {
+      if (!fileInput.files.length) {
+        showToast('請先選擇 .txt 或 .csv 檔案');
+        return;
+      }
+      sourceLabel = `檔案：${fileInput.files[0].name}`;
+      text = await fileInput.files[0].text();
+    }
 
-      <!-- 文字框模式 -->
-      <div id="textImportArea">
-        <textarea id="textAreaInput" placeholder="請直接貼上多行單字，例如：&#10;apple, 蘋果&#10;cat, 貓咪"></textarea>
-      </div>
+    const lines = text.split(/\r?\n/);
+    const items = [];
+    for (let rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      let word = line;
+      let translation = '(未填寫)';
+      const match = line.match(/^([^,\t]+)[,\t](.+)$/);
+      if (match) {
+        word = match[1].trim();
+        translation = match[2].trim() || '(未填寫)';
+      }
+      if (word) items.push({ word, translation });
+    }
 
-      <!-- 檔案模式 -->
-      <div id="fileImportArea" style="display: none;">
-        <input type="file" id="fileInput" accept=".txt,.csv" style="border: 1px dashed #a5b4fc; padding: 15px; background: #eef2ff;">
-      </div>
+    if (items.length === 0) {
+      showToast('未偵測到有效的單字資料');
+      return;
+    }
 
-      <button type="submit" class="import-btn">開始批次新增</button>
-    </form>
-  </div>
+    openConfirmImportModal({
+      items,
+      category,
+      isNewCategory,
+      sourceLabel
+    });
+  });
 
-  <div class="card-box">
-    <h3>➕ 新增單一單字</h3>
-    <form id="addForm" class="form-group">
-      <div class="input-row">
-        <input type="text" id="inWord" placeholder="英文單字 (例: Apple)" required>
-        <input type="text" id="inTrans" placeholder="中文翻譯 (例: 蘋果)" required>
-      </div>
-
-      <div class="input-row">
-        <select id="selectCat" onchange="toggleCatInput()"></select>
-        <input type="text" id="inCat" placeholder="請輸入新分類名稱">
-      </div>
-
-      <button type="submit">儲存單字</button>
-    </form>
-  </div>
-
-  <div class="card-box">
-    <div class="list-header">
-      <h3>📋 單字列表</h3>
-      <select id="listFilterCat" onchange="filterListWords()" style="max-width: 200px; font-weight: 600;">
-        <option value="ALL">📚 所有分類</option>
-      </select>
-    </div>
-    
-    <div class="batch-actions">
-      <label>
-        <input type="checkbox" id="selectAllCb" onchange="toggleSelectAll()"> 全選當前單字
-      </label>
-      <button class="btn-danger" onclick="deleteSelectedWords()">🗑️ 刪除勾選單字</button>
-    </div>
-
-    <ul class="word-list" id="wordList"></ul>
-  </div>
-</div>
+  window.addEventListener('DOMContentLoaded', () => loadWords('', ''));
+</script>
 
 </body>
 </html>

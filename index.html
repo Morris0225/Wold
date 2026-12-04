@@ -2,264 +2,565 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>🎴 單字複習卡</title>
-  <style>
-    :root { --primary: #4f46e5; --bg: #f3f4f6; --card-bg: #ffffff; --text: #1f2937; }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background-color: var(--bg); color: var(--text); padding: 12px; display: flex; justify-content: center; min-height: 100vh; }
-    .container { width: 100%; max-width: 500px; }
-    
-    .nav-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .nav-bar h2 { font-size: 1.3rem; }
-    .nav-btn { background: #374151; color: white; padding: 6px 12px; text-decoration: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
-    
-    .card-box { background: var(--card-bg); padding: 16px; border-radius: 16px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
-    .controls { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-    .control-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    select { flex: 1; min-width: 130px; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.85rem; background: white; }
-
-    .btn-sub-row { display: flex; gap: 6px; width: 100%; align-items: center; justify-content: space-between; }
-    .shuffle-btn { background: #8b5cf6; color: white; border: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.8rem; flex: 1; text-align: center; }
-    .unfamiliar-toggle-btn { background: #f59e0b; color: white; border: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.8rem; flex: 1.2; text-align: center; }
-    .unfamiliar-toggle-btn.is-active { background: #10b981; }
-
-    /* 📱 手機優化 3D 翻牌卡片 */
-    .flashcard-wrapper { height: 240px; perspective: 1000px; cursor: pointer; margin-bottom: 12px; }
-    .flashcard { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
-    .flashcard.flipped { transform: rotateY(180deg); }
-    .face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: white; border: 1px solid #e5e7eb; box-shadow: 0 8px 12px -3px rgba(0, 0, 0, 0.05); padding: 12px; text-align: center; overflow: hidden; }
-    .face-back { transform: rotateY(180deg); background: #eef2ff; color: var(--primary); border-color: #c7d2fe; }
-    
-    /* 📱 自動適應長單字 */
-    .word-text { font-size: clamp(1.6rem, 6vw, 2.2rem); font-weight: bold; margin-bottom: 6px; color: #1e1b4b; word-break: break-word; line-height: 1.2; }
-    .trans-text { font-size: clamp(1.4rem, 5.5vw, 1.8rem); font-weight: bold; color: var(--primary); word-break: break-word; line-height: 1.2; }
-    .both-trans { font-size: clamp(1.1rem, 4.5vw, 1.4rem); font-weight: 600; color: #059669; margin-top: 8px; background: #ecfdf5; padding: 4px 12px; border-radius: 10px; word-break: break-word; }
-    
-    .tags-container { display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap; justify-content: center; }
-    .badge { font-size: 0.75rem; background: #e0e7ff; color: #3730a3; padding: 3px 10px; border-radius: 20px; }
-    .badge-unfamiliar { background: #fef3c7; color: #d97706; font-weight: bold; }
-    .hint-text { font-size: 0.75rem; color: #9ca3af; margin-top: 6px; }
-    
-    .btn-group { display: flex; gap: 10px; justify-content: center; }
-    button.nav-control { flex: 1; background: var(--primary); color: white; border: none; padding: 12px 10px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.95rem; }
-    button.secondary { background: #e5e7eb; color: #374151; }
-  </style>
-
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, collection, getDocs, updateDoc, doc, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyBFQA1RF9HK0V9OHwsEuFCT5qmGicFmsck",
-      authDomain: "my-word-card.firebaseapp.com",
-      projectId: "my-word-card",
-      storageBucket: "my-word-card.firebasestorage.app",
-      messagingSenderId: "495321698729",
-      appId: "1:495321698729:web:14939264ad32ad297034b8",
-      measurementId: "G-4YPWJVZZV1"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-
-    let allWords = [];
-    let currentWords = [];
-    let currentIndex = 0;
-
-    window.addEventListener('DOMContentLoaded', async () => {
-      await loadWords();
-    });
-
-    async function loadWords() {
-      try {
-        const q = query(collection(db, "words"), orderBy("createdAt", "desc"));
-        const querySnapshot = await getDocs(q);
-        allWords = [];
-        querySnapshot.forEach((doc) => {
-          allWords.push({ id: doc.id, ...doc.data() });
-        });
-        updateCategories();
-        filterWords();
-      } catch (e) {
-        console.error("載入失敗:", e);
-      }
-    }
-
-    function updateCategories() {
-      const categories = ['ALL', 'UNFAMILIAR', ...new Set(allWords.map(w => w.category))];
-      const filterSelect = document.getElementById('filterCategory');
-      const currentVal = filterSelect.value || 'ALL';
-      
-      filterSelect.innerHTML = categories.map(cat => {
-        if (cat === 'ALL') return `<option value="ALL">📚 全部分類</option>`;
-        if (cat === 'UNFAMILIAR') return `<option value="UNFAMILIAR">🔥 不熟庫 (${allWords.filter(w=>w.isUnfamiliar).length})</option>`;
-        return `<option value="${cat}">${cat}</option>`;
-      }).join('');
-
-      filterSelect.value = categories.includes(currentVal) ? currentVal : 'ALL';
-    }
-
-    window.filterWords = function() {
-      const selectedCat = document.getElementById('filterCategory').value;
-      if (selectedCat === 'ALL') {
-        currentWords = [...allWords];
-      } else if (selectedCat === 'UNFAMILIAR') {
-        currentWords = allWords.filter(w => w.isUnfamiliar);
-      } else {
-        currentWords = allWords.filter(w => w.category === selectedCat);
-      }
-      currentIndex = 0;
-      renderCard();
-    }
-
-    window.shuffleWords = function() {
-      if (currentWords.length <= 1) return;
-      for (let i = currentWords.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [currentWords[i], currentWords[j]] = [currentWords[j], currentWords[i]];
-      }
-      currentIndex = 0;
-      renderCard();
-    }
-
-    window.toggleUnfamiliar = async function() {
-      if (currentWords.length === 0) return;
-      const current = currentWords[currentIndex];
-      const newStatus = !current.isUnfamiliar;
-      
-      current.isUnfamiliar = newStatus;
-      const targetInAll = allWords.find(w => w.id === current.id);
-      if (targetInAll) targetInAll.isUnfamiliar = newStatus;
-
-      await updateDoc(doc(db, "words", current.id), { isUnfamiliar: newStatus });
-      updateCategories();
-      renderCard();
-    }
-
-    window.renderCard = function() {
-      const card = document.getElementById('card');
-      const mode = document.getElementById('displayMode').value;
-      card.classList.remove('flipped');
-
-      if (currentWords.length === 0) {
-        document.getElementById('cardWord').textContent = "尚無單字";
-        document.getElementById('cardTrans').textContent = "無單字";
-        document.getElementById('cardCat').textContent = "-";
-        document.getElementById('unfamiliarTag').style.display = "none";
-        document.getElementById('bothTrans').style.display = "none";
-        document.getElementById('cardHint').style.display = "none";
-        document.getElementById('progressText').textContent = "0 / 0";
-        document.getElementById('unfamiliarBtn').style.display = "none";
-        return;
-      }
-
-      const current = currentWords[currentIndex];
-      document.getElementById('cardWord').textContent = current.word;
-      document.getElementById('cardTrans').textContent = current.translation;
-      document.getElementById('cardCat').textContent = current.category || '預設';
-      document.getElementById('progressText').textContent = `${currentIndex + 1} / ${currentWords.length}`;
-
-      const unfamTag = document.getElementById('unfamiliarTag');
-      const unfamBtn = document.getElementById('unfamiliarBtn');
-      unfamBtn.style.display = "inline-block";
-
-      if (current.isUnfamiliar) {
-        unfamTag.style.display = "inline-block";
-        unfamBtn.textContent = "✅ 移出不熟";
-        unfamBtn.classList.add('is-active');
-      } else {
-        unfamTag.style.display = "none";
-        unfamBtn.textContent = "🔥 標記不熟";
-        unfamBtn.classList.remove('is-active');
-      }
-
-      const bothTransEl = document.getElementById('bothTrans');
-      const hintEl = document.getElementById('cardHint');
-
-      if (mode === 'BOTH') {
-        bothTransEl.textContent = current.translation;
-        bothTransEl.style.display = "block";
-        hintEl.style.display = "none";
-      } else {
-        bothTransEl.style.display = "none";
-        hintEl.style.display = "block";
-      }
-    }
-
-    document.getElementById('cardWrapper').addEventListener('click', () => {
-      const mode = document.getElementById('displayMode').value;
-      if (currentWords.length > 0 && mode === 'FLIP') {
-        document.getElementById('card').classList.toggle('flipped');
-      }
-    });
-
-    window.nextCard = function() {
-      if (currentWords.length > 0) {
-        currentIndex = (currentIndex + 1) % currentWords.length;
-        renderCard();
-      }
-    }
-
-    window.prevCard = function() {
-      if (currentWords.length > 0) {
-        currentIndex = (currentIndex - 1 + currentWords.length) % currentWords.length;
-        renderCard();
-      }
-    }
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#f4f6fb">
+  <title>單字複習卡</title>
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      const saved = localStorage.getItem('wordcard-theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = saved || (prefersDark ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', theme);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1120' : '#f4f6fb');
+    })();
   </script>
 </head>
 <body>
 
 <div class="container">
-  <div class="nav-bar">
-    <h2>🎴 單字複習卡</h2>
-    <a href="admin.html" class="nav-btn">⚙️ 管理頁面 →</a>
-  </div>
+  <header class="nav-bar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="5" width="14" height="16" rx="3"></rect>
+          <path d="M7 3h11a3 3 0 0 1 3 3v12"></path>
+        </svg>
+      </div>
+      <h1>單字複習卡</h1>
+    </div>
 
-  <div class="card-box">
-    <div class="controls">
-      <div class="control-row">
-        <select id="filterCategory" onchange="filterWords()">
+    <div class="nav-actions">
+      <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="切換深色或淺色主題" title="切換主題">
+        <svg id="iconSun" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <svg id="iconMoon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </button>
+      <a href="admin.html" class="nav-btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>管理後台</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="panel study-panel">
+    <div class="controls-top">
+      <div class="select-wrap">
+        <select id="filterCategory" aria-label="選擇單字分類">
           <option value="ALL">📚 全部分類</option>
         </select>
-
-        <select id="displayMode" onchange="renderCard()">
-          <option value="FLIP">🎴 翻牌模式</option>
-          <option value="BOTH">📖 中英直顯</option>
-        </select>
       </div>
 
-      <div class="btn-sub-row">
-        <button class="shuffle-btn" onclick="shuffleWords()">🎲 打亂</button>
-        <button id="unfamiliarBtn" class="unfamiliar-toggle-btn" onclick="toggleUnfamiliar()">🔥 標記不熟</button>
-        <span id="progressText" style="color: #6b7280; font-weight: 600; font-size: 0.85rem; min-width: 45px; text-align: right;">0 / 0</span>
+      <div class="segmented" role="tablist" aria-label="顯示模式">
+        <button type="button" class="seg-btn active" id="modeFlipBtn" data-mode="FLIP" role="tab" aria-selected="true">翻牌</button>
+        <button type="button" class="seg-btn" id="modeBothBtn" data-mode="BOTH" role="tab" aria-selected="false">中英直顯</button>
       </div>
     </div>
 
-    <div class="flashcard-wrapper" id="cardWrapper">
-      <div class="flashcard" id="card">
-        <div class="face face-front">
-          <div class="tags-container">
-            <span class="badge" id="cardCat">-</span>
-            <span class="badge badge-unfamiliar" id="unfamiliarTag" style="display:none;">🔥 不熟</span>
+    <div class="action-row">
+      <button type="button" class="chip-btn shuffle" id="shuffleBtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="16 3 21 3 21 8"></polyline>
+          <line x1="4" y1="20" x2="21" y2="3"></line>
+          <polyline points="21 16 21 21 16 21"></polyline>
+          <line x1="15" y1="15" x2="21" y2="21"></line>
+          <line x1="4" y1="4" x2="9" y2="9"></line>
+        </svg>
+        <span>打亂</span>
+      </button>
+
+      <button type="button" class="chip-btn unfamiliar" id="unfamiliarBtn">
+        <span id="unfamiliarBtnText">🔥 標記不熟</span>
+      </button>
+
+      <div class="progress-pill" id="progressText" aria-live="polite">0 / 0</div>
+    </div>
+
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+
+    <div class="flashcard-stage">
+      <div class="flashcard-wrapper" id="cardWrapper" role="button" tabindex="0" aria-label="點擊翻轉單字卡片">
+        <div class="flashcard" id="card">
+          <div class="face face-front">
+            <div class="face-top">
+              <div class="tags-container">
+                <span class="badge" id="cardCat">載入中</span>
+                <span class="badge badge-unfamiliar hidden" id="unfamiliarTag">🔥 不熟</span>
+              </div>
+              <button type="button" class="speak-btn hidden" id="speakBtnFront" aria-label="朗讀英文單字" title="朗讀單字">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+              </button>
+            </div>
+
+            <div class="face-center">
+              <div class="word-text loading-pulse" id="cardWord">載入中...</div>
+              <div class="both-trans hidden" id="bothTrans"></div>
+            </div>
+
+            <div class="face-bottom">
+              <div class="hint-text" id="cardHint">點擊卡片翻面 · 左右滑動切換</div>
+            </div>
           </div>
-          <div class="word-text" id="cardWord">載入中...</div>
-          <div class="both-trans" id="bothTrans" style="display:none;"></div>
-          <div class="hint-text" id="cardHint">💡 點擊卡片看翻譯</div>
-        </div>
-        <div class="face face-back">
-          <div class="trans-text" id="cardTrans">...</div>
+
+          <div class="face face-back">
+            <div class="face-top">
+              <span class="word-reminder" id="cardWordBack"></span>
+              <button type="button" class="speak-btn hidden" id="speakBtnBack" aria-label="朗讀英文單字" title="朗讀單字">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+              </button>
+            </div>
+
+            <div class="face-center">
+              <div class="trans-text" id="cardTrans">...</div>
+            </div>
+
+            <div class="face-bottom">
+              <div class="hint-text">點擊翻回正面</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <div class="btn-group">
-      <button class="nav-control secondary" onclick="prevCard()">← 上一張</button>
-      <button class="nav-control" onclick="nextCard()">下一張 →</button>
+    <div class="nav-controls">
+      <button type="button" class="btn-nav secondary" id="prevBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>上一張</span>
+      </button>
+      <button type="button" class="btn-nav primary" id="nextBtn">
+        <span>下一張</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </button>
     </div>
-  </div>
+
+    <div class="kbd-hints" aria-hidden="true">
+      <span><kbd>Space</kbd> 翻牌</span>
+      <span><kbd>←</kbd> <kbd>→</kbd> 切換</span>
+      <span><kbd>U</kbd> 標記不熟</span>
+      <span><kbd>S</kbd> 打亂</span>
+    </div>
+  </main>
 </div>
+
+<div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+  import { getFirestore, collection, getDocs, updateDoc, doc, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBFQA1RF9HK0V9OHwsEuFCT5qmGicFmsck",
+    authDomain: "my-word-card.firebaseapp.com",
+    projectId: "my-word-card",
+    storageBucket: "my-word-card.firebasestorage.app",
+    messagingSenderId: "495321698729",
+    appId: "1:495321698729:web:14939264ad32ad297034b8",
+    measurementId: "G-4YPWJVZZV1"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  // Prevent accidental double-click / iOS gesture zoom without blocking rapid button taps
+  document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+
+  // Theme handling
+  function syncThemeIcons() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.getElementById('iconSun').classList.toggle('hidden', !isDark);
+    document.getElementById('iconMoon').classList.toggle('hidden', isDark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', isDark ? '#0b1120' : '#f4f6fb');
+  }
+
+  document.getElementById('themeToggleBtn').addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('wordcard-theme', next);
+    syncThemeIcons();
+  });
+  syncThemeIcons();
+
+  // Toast helper
+  let toastTimer = null;
+  function showToast(msg) {
+    const container = document.getElementById('toastContainer');
+    container.innerHTML = '';
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    container.appendChild(el);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.remove();
+    }, 1800);
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  let allWords = [];
+  let currentWords = [];
+  let currentIndex = 0;
+  let displayMode = localStorage.getItem('wordcard-mode') === 'BOTH' ? 'BOTH' : 'FLIP';
+  let isTogglingUnfamiliar = false;
+
+  const filterSelect = document.getElementById('filterCategory');
+  const cardEl = document.getElementById('card');
+  const cardWrapper = document.getElementById('cardWrapper');
+  const modeFlipBtn = document.getElementById('modeFlipBtn');
+  const modeBothBtn = document.getElementById('modeBothBtn');
+  const speakBtnFront = document.getElementById('speakBtnFront');
+  const speakBtnBack = document.getElementById('speakBtnBack');
+
+  function syncModeButtons() {
+    const isFlip = displayMode === 'FLIP';
+    modeFlipBtn.classList.toggle('active', isFlip);
+    modeFlipBtn.setAttribute('aria-selected', String(isFlip));
+    modeBothBtn.classList.toggle('active', !isFlip);
+    modeBothBtn.setAttribute('aria-selected', String(!isFlip));
+  }
+
+  function setDisplayMode(mode) {
+    displayMode = mode;
+    localStorage.setItem('wordcard-mode', mode);
+    syncModeButtons();
+    renderCard({ resetFlipInstant: true });
+  }
+
+  modeFlipBtn.addEventListener('click', () => setDisplayMode('FLIP'));
+  modeBothBtn.addEventListener('click', () => setDisplayMode('BOTH'));
+  syncModeButtons();
+
+  async function loadWords() {
+    try {
+      const q = query(collection(db, "words"), orderBy("createdAt", "desc"));
+      const querySnapshot = await getDocs(q);
+      allWords = [];
+      querySnapshot.forEach((d) => {
+        allWords.push({ id: d.id, ...d.data() });
+      });
+      document.getElementById('cardWord').classList.remove('loading-pulse');
+      updateCategories();
+      filterWords();
+    } catch (e) {
+      console.error("載入失敗:", e);
+      const wordEl = document.getElementById('cardWord');
+      wordEl.classList.remove('loading-pulse');
+      wordEl.textContent = "載入失敗，請重整";
+      document.getElementById('cardCat').textContent = "錯誤";
+      showToast("無法連線至資料庫，請檢查網路");
+    }
+  }
+
+  function updateCategories() {
+    const uniqueCats = [...new Set(allWords.map(w => w.category || '預設'))];
+    const categories = ['ALL', 'UNFAMILIAR', ...uniqueCats];
+    const currentVal = filterSelect.value || 'ALL';
+    const unfamiliarCount = allWords.filter(w => w.isUnfamiliar).length;
+
+    filterSelect.innerHTML = categories.map(cat => {
+      if (cat === 'ALL') return `<option value="ALL">📚 全部分類 (${allWords.length})</option>`;
+      if (cat === 'UNFAMILIAR') return `<option value="UNFAMILIAR">🔥 不熟庫 (${unfamiliarCount})</option>`;
+      const count = allWords.filter(w => (w.category || '預設') === cat).length;
+      return `<option value="${escapeHtml(cat)}">${escapeHtml(cat)} (${count})</option>`;
+    }).join('');
+
+    filterSelect.value = categories.includes(currentVal) ? currentVal : 'ALL';
+  }
+
+  function filterWords() {
+    const selectedCat = filterSelect.value;
+    if (selectedCat === 'ALL') {
+      currentWords = [...allWords];
+    } else if (selectedCat === 'UNFAMILIAR') {
+      currentWords = allWords.filter(w => w.isUnfamiliar);
+    } else {
+      currentWords = allWords.filter(w => (w.category || '預設') === selectedCat);
+    }
+    currentIndex = 0;
+    renderCard({ resetFlipInstant: true });
+  }
+
+  function shuffleWords() {
+    if (currentWords.length <= 1) {
+      showToast("單字數量不足，無需打亂");
+      return;
+    }
+    for (let i = currentWords.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [currentWords[i], currentWords[j]] = [currentWords[j], currentWords[i]];
+    }
+    currentIndex = 0;
+    renderCard({ resetFlipInstant: true, direction: 'next' });
+    showToast("已隨機打亂單字順序");
+  }
+
+  async function toggleUnfamiliar() {
+    if (currentWords.length === 0 || isTogglingUnfamiliar) return;
+    isTogglingUnfamiliar = true;
+
+    const current = currentWords[currentIndex];
+    const prevStatus = !!current.isUnfamiliar;
+    const newStatus = !prevStatus;
+
+    // Optimistic UI update
+    current.isUnfamiliar = newStatus;
+    const targetInAll = allWords.find(w => w.id === current.id);
+    if (targetInAll) targetInAll.isUnfamiliar = newStatus;
+    updateCategories();
+    renderCard({ keepFlipState: true });
+    showToast(newStatus ? "已加入不熟庫" : "已移出不熟庫");
+
+    try {
+      await updateDoc(doc(db, "words", current.id), { isUnfamiliar: newStatus });
+    } catch (e) {
+      console.error("更新不熟狀態失敗:", e);
+      current.isUnfamiliar = prevStatus;
+      if (targetInAll) targetInAll.isUnfamiliar = prevStatus;
+      updateCategories();
+      renderCard({ keepFlipState: true });
+      showToast("更新失敗，請稍後再試");
+    } finally {
+      isTogglingUnfamiliar = false;
+    }
+  }
+
+  function playSlideAnimation(direction) {
+    if (!direction) return;
+    cardWrapper.classList.remove('slide-in-right', 'slide-in-left');
+    void cardWrapper.offsetWidth;
+    cardWrapper.classList.add(direction === 'next' ? 'slide-in-right' : 'slide-in-left');
+  }
+
+  function renderCard({ resetFlipInstant = false, keepFlipState = false, direction = null } = {}) {
+    if (!keepFlipState) {
+      if (resetFlipInstant) {
+        cardEl.classList.add('no-transition');
+        cardEl.classList.remove('flipped');
+        void cardEl.offsetWidth;
+        cardEl.classList.remove('no-transition');
+      } else {
+        cardEl.classList.remove('flipped');
+      }
+    }
+
+    const unfamTag = document.getElementById('unfamiliarTag');
+    const unfamBtn = document.getElementById('unfamiliarBtn');
+    const unfamBtnText = document.getElementById('unfamiliarBtnText');
+    const bothTransEl = document.getElementById('bothTrans');
+    const hintEl = document.getElementById('cardHint');
+    const progressFill = document.getElementById('progressFill');
+    const canSpeak = 'speechSynthesis' in window;
+
+    if (currentWords.length === 0) {
+      document.getElementById('cardWord').textContent = "尚無單字";
+      document.getElementById('cardWordBack').textContent = "";
+      document.getElementById('cardTrans').textContent = "目前分類沒有單字";
+      document.getElementById('cardCat').textContent = "空清單";
+      unfamTag.classList.add('hidden');
+      bothTransEl.classList.add('hidden');
+      hintEl.textContent = "可前往管理後台新增單字";
+      hintEl.classList.remove('hidden');
+      document.getElementById('progressText').textContent = "0 / 0";
+      progressFill.style.width = "0%";
+      unfamBtn.classList.add('hidden');
+      speakBtnFront.classList.add('hidden');
+      speakBtnBack.classList.add('hidden');
+      return;
+    }
+
+    const current = currentWords[currentIndex];
+    document.getElementById('cardWord').textContent = current.word;
+    document.getElementById('cardWordBack').textContent = current.word;
+    document.getElementById('cardTrans').textContent = current.translation;
+    document.getElementById('cardCat').textContent = current.category || '預設';
+    document.getElementById('progressText').textContent = `${currentIndex + 1} / ${currentWords.length}`;
+    progressFill.style.width = `${((currentIndex + 1) / currentWords.length) * 100}%`;
+
+    unfamBtn.classList.remove('hidden');
+    speakBtnFront.classList.toggle('hidden', !canSpeak);
+    speakBtnBack.classList.toggle('hidden', !canSpeak);
+
+    if (current.isUnfamiliar) {
+      unfamTag.classList.remove('hidden');
+      unfamBtnText.textContent = "✅ 移出不熟";
+      unfamBtn.classList.add('is-active');
+    } else {
+      unfamTag.classList.add('hidden');
+      unfamBtnText.textContent = "🔥 標記不熟";
+      unfamBtn.classList.remove('is-active');
+    }
+
+    if (displayMode === 'BOTH') {
+      bothTransEl.textContent = current.translation;
+      bothTransEl.classList.remove('hidden');
+      hintEl.textContent = "左右滑動或點擊下方按鈕切換";
+      hintEl.classList.remove('hidden');
+    } else {
+      bothTransEl.classList.add('hidden');
+      hintEl.textContent = "點擊卡片翻面 · 左右滑動切換";
+      hintEl.classList.remove('hidden');
+    }
+
+    playSlideAnimation(direction);
+  }
+
+  function flipCard() {
+    if (currentWords.length > 0 && displayMode === 'FLIP') {
+      cardEl.classList.toggle('flipped');
+    }
+  }
+
+  function nextCard() {
+    if (currentWords.length === 0) return;
+    currentIndex = (currentIndex + 1) % currentWords.length;
+    renderCard({ resetFlipInstant: true, direction: 'next' });
+  }
+
+  function prevCard() {
+    if (currentWords.length === 0) return;
+    currentIndex = (currentIndex - 1 + currentWords.length) % currentWords.length;
+    renderCard({ resetFlipInstant: true, direction: 'prev' });
+  }
+
+  function speakCurrentWord(e) {
+    e.stopPropagation();
+    if (!('speechSynthesis' in window) || currentWords.length === 0) return;
+    const text = currentWords[currentIndex].word;
+    if (!text) return;
+
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'en-US';
+    utter.rate = 0.95;
+
+    const btns = [speakBtnFront, speakBtnBack];
+    btns.forEach(b => b.classList.add('speaking'));
+    utter.onend = () => btns.forEach(b => b.classList.remove('speaking'));
+    utter.onerror = () => btns.forEach(b => b.classList.remove('speaking'));
+    window.speechSynthesis.speak(utter);
+  }
+
+  // Event listeners
+  filterSelect.addEventListener('change', filterWords);
+  document.getElementById('shuffleBtn').addEventListener('click', shuffleWords);
+  document.getElementById('unfamiliarBtn').addEventListener('click', toggleUnfamiliar);
+  document.getElementById('nextBtn').addEventListener('click', nextCard);
+  document.getElementById('prevBtn').addEventListener('click', prevCard);
+  speakBtnFront.addEventListener('click', speakCurrentWord);
+  speakBtnBack.addEventListener('click', speakCurrentWord);
+
+  // Touch swipe + tap handling on flashcard
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchDeltaX = 0;
+  let isHorizontalSwipe = false;
+  let justSwiped = false;
+
+  cardWrapper.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || currentWords.length <= 1) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+    touchDeltaX = 0;
+    isHorizontalSwipe = false;
+    cardWrapper.classList.remove('slide-in-right', 'slide-in-left');
+  }, { passive: true });
+
+  cardWrapper.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 1 || currentWords.length <= 1) return;
+    const dx = e.touches[0].clientX - touchStartX;
+    const dy = e.touches[0].clientY - touchStartY;
+
+    if (!isHorizontalSwipe && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      isHorizontalSwipe = true;
+      cardWrapper.classList.add('dragging');
+    }
+
+    if (isHorizontalSwipe) {
+      touchDeltaX = dx;
+      const clamped = Math.max(-110, Math.min(110, dx));
+      cardWrapper.style.transform = `translateX(${clamped * 0.45}px) rotate(${clamped * 0.03}deg)`;
+    }
+  }, { passive: true });
+
+  cardWrapper.addEventListener('touchend', () => {
+    if (!isHorizontalSwipe) return;
+    cardWrapper.classList.remove('dragging');
+    cardWrapper.style.transform = '';
+
+    if (Math.abs(touchDeltaX) >= 55) {
+      justSwiped = true;
+      if (touchDeltaX < 0) nextCard();
+      else prevCard();
+      setTimeout(() => { justSwiped = false; }, 250);
+    }
+    isHorizontalSwipe = false;
+    touchDeltaX = 0;
+  }, { passive: true });
+
+  cardWrapper.addEventListener('click', () => {
+    if (justSwiped) return;
+    flipCard();
+  });
+
+  // Keyboard shortcuts for desktop users
+  document.addEventListener('keydown', (e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    if (e.code === 'Space' || e.key === 'Enter') {
+      if (tag === 'BUTTON' || tag === 'A') return;
+      e.preventDefault();
+      flipCard();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      nextCard();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      prevCard();
+    } else if (e.key === 'u' || e.key === 'U') {
+      e.preventDefault();
+      toggleUnfamiliar();
+    } else if (e.key === 's' || e.key === 'S') {
+      e.preventDefault();
+      shuffleWords();
+    }
+  });
+
+  window.addEventListener('DOMContentLoaded', loadWords);
+</script>
 
 </body>
 </html>
