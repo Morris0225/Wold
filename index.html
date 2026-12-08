@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#121821">
   <title>單字複習卡</title>
-  <link rel="stylesheet" href="./styles.css?v=20261205">
+  <link rel="stylesheet" href="./styles.css?v=20261209">
   <script>
     (function () {
       const saved = localStorage.getItem('wordcard-theme');
@@ -173,6 +173,7 @@
   </main>
 </div>
 
+<audio id="sharedAudio" playsinline preload="auto" style="display:none;"></audio>
 <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
 <script>
@@ -377,13 +378,6 @@
     }
   }
 
-  function playSlideAnimation(direction) {
-    if (!direction) return;
-    cardWrapper.classList.remove('slide-in-right', 'slide-in-left');
-    void cardWrapper.offsetWidth;
-    cardWrapper.classList.add(direction === 'next' ? 'slide-in-right' : 'slide-in-left');
-  }
-
   function renderCard({ resetFlipInstant = false, keepFlipState = false, direction = null } = {}) {
     if (!keepFlipState) {
       if (resetFlipInstant) {
@@ -469,6 +463,41 @@
     playSlideAnimation(direction);
   }
 
+  let cardAnimTimer = null;
+
+  function playSlideAnimation(direction) {
+    if (!direction) return;
+    cardWrapper.classList.remove('exit-left', 'exit-right', 'slide-in-right', 'slide-in-left');
+    cardWrapper.style.transform = '';
+    cardWrapper.style.opacity = '';
+    void cardWrapper.offsetWidth;
+    cardWrapper.classList.add(direction === 'next' ? 'slide-in-right' : 'slide-in-left');
+  }
+
+  function transitionToCard(newIndex, direction) {
+    if (currentWords.length === 0) return;
+
+    // If user taps rapidly during an exit animation, snap cleanly to the latest target
+    if (cardAnimTimer) {
+      clearTimeout(cardAnimTimer);
+      cardAnimTimer = null;
+      currentIndex = newIndex;
+      renderCard({ resetFlipInstant: true, direction });
+      return;
+    }
+
+    cardWrapper.classList.remove('slide-in-right', 'slide-in-left', 'exit-left', 'exit-right');
+    cardWrapper.style.transform = '';
+    cardWrapper.style.opacity = '';
+    cardWrapper.classList.add(direction === 'next' ? 'exit-left' : 'exit-right');
+
+    cardAnimTimer = setTimeout(() => {
+      cardAnimTimer = null;
+      currentIndex = newIndex;
+      renderCard({ resetFlipInstant: true, direction });
+    }, 135);
+  }
+
   function flipCard() {
     if (currentWords.length > 0 && displayMode === 'FLIP') {
       cardEl.classList.toggle('flipped');
@@ -477,23 +506,28 @@
 
   function nextCard() {
     if (currentWords.length === 0) return;
-    currentIndex = (currentIndex + 1) % currentWords.length;
-    renderCard({ resetFlipInstant: true, direction: 'next' });
+    const nextIdx = (currentIndex + 1) % currentWords.length;
+    transitionToCard(nextIdx, 'next');
   }
 
   function prevCard() {
     if (currentWords.length === 0) return;
-    currentIndex = (currentIndex - 1 + currentWords.length) % currentWords.length;
-    renderCard({ resetFlipInstant: true, direction: 'prev' });
+    const prevIdx = (currentIndex - 1 + currentWords.length) % currentWords.length;
+    transitionToCard(prevIdx, 'prev');
   }
 
   /* =========================================
-     AMERICAN ENGLISH PRONUNCIATION ENGINE
-     (Preloaded US Human Audio + Instant en-US TTS Fallback, Strictly 1 Play Per Tap)
+     AMERICAN ENGLISH PRONUNCIATION ENGINE (iPhone Safari Compatible)
+     (Single Shared <audio playsinline> + iOS-Safe en-US TTS Fallback)
      ========================================= */
   const pronunciationCache = new Map();
+  const sharedAudio = document.getElementById('sharedAudio');
+  const isIOS = /iP(hone|ad|od)/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
   let activePlayId = 0;
-  let activeAudioEl = null;
+  let activeUtterance = null;
+  let ttsDelayTimer = null;
 
   const NOVELTY_VOICES = /albert|bad news|bahh|bells|boing|bubbles|cellos|eddy|flo|fred|good news|grandma|grandpa|jester|junior|kathy|organ|ralph|reed|rocko|sandy|shelley|superstar|trinoids|whisper|wobble|zarvox/i;
   const PREFERRED_US_VOICES = [
@@ -524,7 +558,10 @@
 
     const usVoices = voices.filter(v => {
       const lang = (v.lang || '').replace('_', '-').toLowerCase();
-      return lang === 'en-us' && !NOVELTY_VOICES.test(v.name || '');
+      if (lang !== 'en-us' || NOVELTY_VOICES.test(v.name || '')) return false;
+      // On iOS, only pick locally installed voices so Safari never drops an un-downloaded voice
+      if (isIOS && v.localService === false) return false;
+      return true;
     });
 
     if (usVoices.length === 0) return null;
@@ -539,7 +576,7 @@
         }
       }
       if (name.includes('premium') || name.includes('enhanced') || name.includes('natural')) score += 50;
-      if (v.localService) score += 3;
+      if (v.localService) score += 10;
       return score;
     };
 
@@ -570,18 +607,27 @@
     speakBtnBack.classList.toggle('speaking', isSpeaking);
   }
 
-  function stopAudio() {
+  function stopAudio(cancelTTS = true) {
     activePlayId++;
-    if (activeAudioEl) {
-      activeAudioEl.onended = null;
-      activeAudioEl.onerror = null;
-      activeAudioEl.pause();
-      try { activeAudioEl.currentTime = 0; } catch {}
-      activeAudioEl = null;
+    if (ttsDelayTimer) {
+      clearTimeout(ttsDelayTimer);
+      ttsDelayTimer = null;
     }
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    if (sharedAudio) {
+      sharedAudio.onended = null;
+      sharedAudio.onerror = null;
+      if (!sharedAudio.paused) {
+        sharedAudio.pause();
+      }
+      try { sharedAudio.currentTime = 0; } catch {}
     }
+    if (cancelTTS && 'speechSynthesis' in window) {
+      const synth = window.speechSynthesis;
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+      }
+    }
+    activeUtterance = null;
     setSpeakingUI(false);
   }
 
@@ -589,7 +635,7 @@
     const lookup = normalizeLookupWord(rawWord);
     if (!lookup || pronunciationCache.has(lookup)) return;
 
-    const entry = { audioUrl: null, audio: null, done: false };
+    const entry = { audioUrl: null, done: false };
     pronunciationCache.set(lookup, entry);
 
     fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(lookup)}`)
@@ -615,13 +661,12 @@
 
         entry.audioUrl = usAudio || neutralAudio || null;
 
-        // Immediately preload MP3 bytes in RAM so tapping speaker has 0ms lag
-        if (entry.audioUrl) {
-          const preloaded = new Audio();
-          preloaded.preload = 'auto';
-          preloaded.src = entry.audioUrl;
-          preloaded.load();
-          entry.audio = preloaded;
+        // Warm browser HTTP cache on non-iOS devices (iOS ignores preloading before gesture)
+        if (entry.audioUrl && !isIOS) {
+          const warmer = new Audio();
+          warmer.preload = 'auto';
+          warmer.src = entry.audioUrl;
+          warmer.load();
         }
       })
       .catch(() => {})
@@ -638,20 +683,49 @@
       return;
     }
 
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    const voice = cachedUsVoice || loadBestUsVoice();
-    if (voice) {
-      utter.voice = voice;
+    const synth = window.speechSynthesis;
+    const hadActiveSpeech = synth.speaking || synth.pending;
+    if (hadActiveSpeech) {
+      synth.cancel();
     }
-    utter.lang = 'en-US';
-    utter.rate = 0.94;
-    utter.pitch = 1.0;
+    if (synth.paused) {
+      synth.resume();
+    }
 
-    setSpeakingUI(true);
-    utter.onend = () => { if (token === activePlayId) setSpeakingUI(false); };
-    utter.onerror = () => { if (token === activePlayId) setSpeakingUI(false); };
-    window.speechSynthesis.speak(utter);
+    const doSpeak = () => {
+      if (token !== activePlayId) return;
+      const utter = new SpeechSynthesisUtterance(text);
+      const voice = cachedUsVoice || loadBestUsVoice();
+      if (voice) {
+        utter.voice = voice;
+      }
+      utter.lang = 'en-US';
+      utter.rate = 0.94;
+      utter.pitch = 1.0;
+
+      activeUtterance = utter;
+      setSpeakingUI(true);
+      utter.onend = () => {
+        if (token === activePlayId) {
+          activeUtterance = null;
+          setSpeakingUI(false);
+        }
+      };
+      utter.onerror = () => {
+        if (token === activePlayId) {
+          activeUtterance = null;
+          setSpeakingUI(false);
+        }
+      };
+      synth.speak(utter);
+    };
+
+    // On iOS Safari, calling cancel() and speak() in the exact same tick can drop the new speech
+    if (isIOS && hadActiveSpeech) {
+      ttsDelayTimer = setTimeout(doSpeak, 60);
+    } else {
+      doSpeak();
+    }
   }
 
   function speakCurrentWord(e) {
@@ -662,49 +736,47 @@
     const spokenText = cleanSpokenText(rawWord) || rawWord;
     if (!spokenText) return;
 
-    // Cancel any previous playback so 1 tap strictly produces 1 clean play
-    stopAudio();
+    // Stop any previous audio cleanly (avoid calling speechSynthesis.cancel() unless needed)
+    stopAudio(true);
     const token = activePlayId;
 
     const lookup = normalizeLookupWord(rawWord);
     const cached = lookup ? pronunciationCache.get(lookup) : null;
 
-    // If real US human MP3 is already buffered in memory -> instant 0ms playback!
-    if (cached && cached.audio && cached.audio.readyState >= 2) {
-      const audio = cached.audio;
-      activeAudioEl = audio;
+    // Play real US human MP3 directly via persistent <audio playsinline> inside user click gesture
+    if (cached && cached.audioUrl && sharedAudio) {
       let fellBack = false;
 
       const triggerFallbackOnce = () => {
         if (fellBack || token !== activePlayId) return;
         fellBack = true;
-        audio.onended = null;
-        audio.onerror = null;
-        activeAudioEl = null;
+        sharedAudio.onended = null;
+        sharedAudio.onerror = null;
         speakWithUsTTS(spokenText, token);
       };
 
-      audio.onended = () => {
+      sharedAudio.onended = () => {
         if (token === activePlayId) {
-          activeAudioEl = null;
           setSpeakingUI(false);
         }
       };
-      audio.onerror = triggerFallbackOnce;
+      sharedAudio.onerror = triggerFallbackOnce;
 
-      try {
-        audio.currentTime = 0;
-      } catch {}
+      if (sharedAudio.src !== cached.audioUrl) {
+        sharedAudio.src = cached.audioUrl;
+      } else {
+        try { sharedAudio.currentTime = 0; } catch {}
+      }
+
       setSpeakingUI(true);
-
-      const playPromise = audio.play();
+      const playPromise = sharedAudio.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(triggerFallbackOnce);
       }
       return;
     }
 
-    // Otherwise don't make the user wait: play curated en-US voice immediately (0ms)!
+    // No MP3 URL available yet -> instant curated en-US TTS (0ms wait)
     if (lookup && !cached) {
       prefetchPronunciation(rawWord);
     }
@@ -741,28 +813,32 @@
     const dx = e.touches[0].clientX - touchStartX;
     const dy = e.touches[0].clientY - touchStartY;
 
-    if (!isHorizontalSwipe && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    if (!isHorizontalSwipe && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
       isHorizontalSwipe = true;
       cardWrapper.classList.add('dragging');
     }
 
     if (isHorizontalSwipe) {
       touchDeltaX = dx;
-      const clamped = Math.max(-110, Math.min(110, dx));
-      cardWrapper.style.transform = `translateX(${clamped * 0.45}px) rotate(${clamped * 0.03}deg)`;
+      const clamped = Math.max(-135, Math.min(135, dx));
+      cardWrapper.style.transform = `translateX(${clamped * 0.55}px) rotate(${clamped * 0.035}deg)`;
+      cardWrapper.style.opacity = String(1 - Math.min(Math.abs(clamped) / 360, 0.35));
     }
   }, { passive: true });
 
   cardWrapper.addEventListener('touchend', () => {
     if (!isHorizontalSwipe) return;
     cardWrapper.classList.remove('dragging');
-    cardWrapper.style.transform = '';
 
-    if (Math.abs(touchDeltaX) >= 55) {
+    if (Math.abs(touchDeltaX) >= 50) {
       justSwiped = true;
       if (touchDeltaX < 0) nextCard();
       else prevCard();
-      setTimeout(() => { justSwiped = false; }, 250);
+      setTimeout(() => { justSwiped = false; }, 260);
+    } else {
+      // Smooth spring back if swipe didn't reach threshold
+      cardWrapper.style.transform = '';
+      cardWrapper.style.opacity = '';
     }
     isHorizontalSwipe = false;
     touchDeltaX = 0;
