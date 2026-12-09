@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#121821">
   <title>單字複習卡</title>
-  <link rel="stylesheet" href="./styles.css?v=20261209">
+  <link rel="stylesheet" href="./styles.css?v=20261209b">
   <script>
     (function () {
       const saved = localStorage.getItem('wordcard-theme');
@@ -93,6 +93,17 @@
       <div class="progress-pill" id="progressText" aria-live="polite">0 / 0</div>
     </div>
 
+    <div class="toggle-row" aria-label="複習偏好設定">
+      <button type="button" class="toggle-chip" id="keepFlippedBtn" aria-pressed="false" title="切到下一張時保持目前的正反面（可保持中文面）">
+        <span class="toggle-dot" aria-hidden="true"></span>
+        <span>切卡保持中文</span>
+      </button>
+      <button type="button" class="toggle-chip" id="autoSpeakBtn" aria-pressed="false" title="點擊翻牌時自動朗讀英文單字">
+        <span class="toggle-dot" aria-hidden="true"></span>
+        <span>翻牌唸單字</span>
+      </button>
+    </div>
+
     <div class="progress-track" aria-hidden="true">
       <div class="progress-fill" id="progressFill"></div>
     </div>
@@ -167,6 +178,7 @@
     <div class="kbd-hints" aria-hidden="true">
       <span><kbd>Space</kbd> 翻牌</span>
       <span><kbd>←</kbd> <kbd>→</kbd> 切換</span>
+      <span><kbd>↑</kbd> 唸單字</span>
       <span><kbd>U</kbd> 標記不熟</span>
       <span><kbd>S</kbd> 打亂</span>
     </div>
@@ -255,6 +267,8 @@
   let currentWords = [];
   let currentIndex = 0;
   let displayMode = localStorage.getItem('wordcard-mode') === 'BOTH' ? 'BOTH' : 'FLIP';
+  let keepFlippedOnNav = localStorage.getItem('wordcard-keep-flipped') === '1';
+  let autoSpeakOnFlip = localStorage.getItem('wordcard-auto-speak') === '1';
   let isTogglingUnfamiliar = false;
 
   const filterSelect = document.getElementById('filterCategory');
@@ -262,8 +276,35 @@
   const cardWrapper = document.getElementById('cardWrapper');
   const modeFlipBtn = document.getElementById('modeFlipBtn');
   const modeBothBtn = document.getElementById('modeBothBtn');
+  const keepFlippedBtn = document.getElementById('keepFlippedBtn');
+  const autoSpeakBtn = document.getElementById('autoSpeakBtn');
   const speakBtnFront = document.getElementById('speakBtnFront');
   const speakBtnBack = document.getElementById('speakBtnBack');
+
+  function syncOptionToggles() {
+    keepFlippedBtn.classList.toggle('is-on', keepFlippedOnNav);
+    keepFlippedBtn.setAttribute('aria-pressed', String(keepFlippedOnNav));
+    autoSpeakBtn.classList.toggle('is-on', autoSpeakOnFlip);
+    autoSpeakBtn.setAttribute('aria-pressed', String(autoSpeakOnFlip));
+    const backReminder = document.getElementById('cardWordBack');
+    if (backReminder) backReminder.classList.toggle('hidden', keepFlippedOnNav);
+  }
+
+  keepFlippedBtn.addEventListener('click', () => {
+    keepFlippedOnNav = !keepFlippedOnNav;
+    try { localStorage.setItem('wordcard-keep-flipped', keepFlippedOnNav ? '1' : '0'); } catch {}
+    syncOptionToggles();
+    showToast(keepFlippedOnNav ? '切卡保持中文面：已開啟' : '切卡保持中文面：已關閉');
+  });
+
+  autoSpeakBtn.addEventListener('click', () => {
+    autoSpeakOnFlip = !autoSpeakOnFlip;
+    try { localStorage.setItem('wordcard-auto-speak', autoSpeakOnFlip ? '1' : '0'); } catch {}
+    syncOptionToggles();
+    showToast(autoSpeakOnFlip ? '翻牌自動唸單字：已開啟' : '翻牌自動唸單字：已關閉');
+  });
+
+  syncOptionToggles();
 
   function syncModeButtons() {
     const isFlip = displayMode === 'FLIP';
@@ -344,7 +385,8 @@
       [currentWords[i], currentWords[j]] = [currentWords[j], currentWords[i]];
     }
     currentIndex = 0;
-    renderCard({ resetFlipInstant: true, direction: 'next' });
+    const shouldKeepFlipped = keepFlippedOnNav && displayMode === 'FLIP';
+    renderCard({ resetFlipInstant: !shouldKeepFlipped, keepFlipState: shouldKeepFlipped, stopPlayback: true, direction: 'next' });
     showToast("已隨機打亂單字順序");
   }
 
@@ -361,7 +403,7 @@
     const targetInAll = allWords.find(w => w.id === current.id);
     if (targetInAll) targetInAll.isUnfamiliar = newStatus;
     updateCategories();
-    renderCard({ keepFlipState: true });
+    renderCard({ keepFlipState: true, stopPlayback: false });
     showToast(newStatus ? "已加入不熟庫" : "已移出不熟庫");
 
     try {
@@ -371,14 +413,14 @@
       current.isUnfamiliar = prevStatus;
       if (targetInAll) targetInAll.isUnfamiliar = prevStatus;
       updateCategories();
-      renderCard({ keepFlipState: true });
+      renderCard({ keepFlipState: true, stopPlayback: false });
       showToast("更新失敗，請稍後再試");
     } finally {
       isTogglingUnfamiliar = false;
     }
   }
 
-  function renderCard({ resetFlipInstant = false, keepFlipState = false, direction = null } = {}) {
+  function renderCard({ resetFlipInstant = false, keepFlipState = false, stopPlayback = true, direction = null } = {}) {
     if (!keepFlipState) {
       if (resetFlipInstant) {
         cardEl.classList.add('no-transition');
@@ -397,7 +439,7 @@
     const hintEl = document.getElementById('cardHint');
     const progressFill = document.getElementById('progressFill');
 
-    if (!keepFlipState) {
+    if (stopPlayback) {
       stopAudio();
     }
 
@@ -420,7 +462,9 @@
 
     const current = currentWords[currentIndex];
     document.getElementById('cardWord').textContent = current.word;
-    document.getElementById('cardWordBack').textContent = current.word;
+    const backReminderEl = document.getElementById('cardWordBack');
+    backReminderEl.textContent = current.word;
+    backReminderEl.classList.toggle('hidden', keepFlippedOnNav);
     document.getElementById('cardTrans').textContent = current.translation;
     document.getElementById('cardCat').textContent = current.category || '預設';
     document.getElementById('progressText').textContent = `${currentIndex + 1} / ${currentWords.length}`;
@@ -477,12 +521,14 @@
   function transitionToCard(newIndex, direction) {
     if (currentWords.length === 0) return;
 
+    const shouldKeepFlipped = keepFlippedOnNav && displayMode === 'FLIP';
+
     // If user taps rapidly during an exit animation, snap cleanly to the latest target
     if (cardAnimTimer) {
       clearTimeout(cardAnimTimer);
       cardAnimTimer = null;
       currentIndex = newIndex;
-      renderCard({ resetFlipInstant: true, direction });
+      renderCard({ resetFlipInstant: !shouldKeepFlipped, keepFlipState: shouldKeepFlipped, stopPlayback: true, direction });
       return;
     }
 
@@ -494,13 +540,16 @@
     cardAnimTimer = setTimeout(() => {
       cardAnimTimer = null;
       currentIndex = newIndex;
-      renderCard({ resetFlipInstant: true, direction });
+      renderCard({ resetFlipInstant: !shouldKeepFlipped, keepFlipState: shouldKeepFlipped, stopPlayback: true, direction });
     }, 135);
   }
 
   function flipCard() {
     if (currentWords.length > 0 && displayMode === 'FLIP') {
       cardEl.classList.toggle('flipped');
+      if (autoSpeakOnFlip) {
+        speakCurrentWord();
+      }
     }
   }
 
@@ -729,7 +778,9 @@
   }
 
   function speakCurrentWord(e) {
-    e.stopPropagation();
+    if (e && typeof e.stopPropagation === 'function') {
+      e.stopPropagation();
+    }
     if (currentWords.length === 0) return;
 
     const rawWord = currentWords[currentIndex].word;
@@ -864,6 +915,9 @@
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
       prevCard();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      speakCurrentWord();
     } else if (e.key === 'u' || e.key === 'U') {
       e.preventDefault();
       toggleUnfamiliar();
